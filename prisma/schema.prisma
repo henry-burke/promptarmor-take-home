@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  SUBMITTER
+  REVIEWER
+  ADMIN
+}
+
+enum ProductLine {
+  PERSONAL_LOAN
+  CREDIT_CARD
+  MORTGAGE
+}
+
+enum Channel {
+  EMAIL
+  PAID_SOCIAL
+  AFFILIATE_LANDING_PAGE
+  DISPLAY_AD
+}
+
+enum Status {
+  PENDING
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum Action {
+  SUBMITTED
+  STATUS_CHANGED
+  ASSIGNED
+  COMMENTED
+  VERSION_UPLOADED
+}
+
+model User {
+  id        String              @id @db.Uuid
+  email     String              @unique
+  name      String
+  role      Role                @default(SUBMITTER)
+  createdAt DateTime            @default(now()) @db.Timestamptz
+  owned     Submission[]        @relation("Owner")
+  assigned  Submission[]        @relation("Reviewer")
+  versions  SubmissionVersion[]
+  comments  Comment[]
+  events    AuditLog[]
+
+  @@map("users")
+}
+
+model Submission {
+  id               String              @id @default(uuid()) @db.Uuid
+  requestId        String              @unique @db.Uuid
+  title            String
+  productLine      ProductLine
+  channel          Channel
+  status           Status              @default(PENDING)
+  launchDate       DateTime            @db.Timestamptz
+  submitterId      String              @db.Uuid
+  assigneeId       String?             @db.Uuid
+  currentVersionId String?             @db.Uuid
+  createdAt        DateTime            @default(now()) @db.Timestamptz
+  updatedAt        DateTime            @updatedAt @db.Timestamptz
+  submitter        User                @relation("Owner", fields: [submitterId], references: [id])
+  assignee         User?               @relation("Reviewer", fields: [assigneeId], references: [id])
+  versions         SubmissionVersion[] @relation("History")
+  currentVersion   SubmissionVersion?  @relation("Current", fields: [id, currentVersionId], references: [submissionId, id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([id, currentVersionId])
+  @@index([status, launchDate])
+  @@index([submitterId])
+  @@index([assigneeId])
+  @@map("submissions")
+}
+
+model SubmissionVersion {
+  id            String      @id @default(uuid()) @db.Uuid
+  submissionId  String      @db.Uuid
+  authorId      String      @db.Uuid
+  versionNumber Int
+  copyText      String
+  assetUrl      String?
+  assetKey      String?
+  targetUrl     String?
+  rulesetId     String
+  precheckFlags Json        @default("[]")
+  createdAt     DateTime    @default(now()) @db.Timestamptz
+  submission    Submission  @relation("History", fields: [submissionId], references: [id])
+  currentFor    Submission? @relation("Current")
+  author        User        @relation(fields: [authorId], references: [id])
+  comments      Comment[]
+  events        AuditLog[]
+
+  @@unique([submissionId, id])
+  @@unique([submissionId, versionNumber])
+  @@map("submission_versions")
+}
+
+model Comment {
+  id           String            @id @default(uuid()) @db.Uuid
+  submissionId String            @db.Uuid
+  versionId    String            @db.Uuid
+  userId       String            @db.Uuid
+  parentId     String?           @db.Uuid
+  body         String
+  startOffset  Int?
+  endOffset    Int?
+  quote        String?
+  createdAt    DateTime          @default(now()) @db.Timestamptz
+  version      SubmissionVersion @relation(fields: [submissionId, versionId], references: [submissionId, id])
+  user         User              @relation(fields: [userId], references: [id])
+  parent       Comment?          @relation("Replies", fields: [versionId, parentId], references: [versionId, id], onDelete: Restrict, onUpdate: NoAction)
+  replies      Comment[]         @relation("Replies")
+
+  @@unique([versionId, id])
+  @@map("comments")
+}
+
+model AuditLog {
+  id           String            @id @default(uuid()) @db.Uuid
+  submissionId String            @db.Uuid
+  versionId    String            @db.Uuid
+  actorId      String            @db.Uuid
+  action       Action
+  metadata     Json
+  createdAt    DateTime          @default(now()) @db.Timestamptz
+  version      SubmissionVersion @relation(fields: [submissionId, versionId], references: [submissionId, id])
+  actor        User              @relation(fields: [actorId], references: [id])
+
+  @@index([submissionId, createdAt])
+  @@map("audit_logs")
+}

@@ -1,0 +1,78 @@
+import "server-only";
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { redirect, notFound } from "next/navigation";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { createClient } from "@/utils/supabase/server";
+import { z } from "zod";
+import { readFileSync } from "node:fs";
+
+const globalDb = globalThis as typeof globalThis & { db?: PrismaClient };
+function database() {
+  const url = new URL(process.env.DATABASE_URL!);
+  const hosted = url.hostname.endsWith(".pooler.supabase.com");
+  if (hosted) url.searchParams.delete("sslmode");
+  return new PrismaClient({
+    adapter: new PrismaPg({
+      connectionString: url.href,
+      max: 4,
+      ...(hosted
+        ? {
+            ssl: {
+              ca:
+                process.env.SUPABASE_DB_CA ||
+                readFileSync(".local/supabase.crt", "utf8"),
+              rejectUnauthorized: true,
+            },
+          }
+        : {}),
+    }),
+  });
+}
+export function db() {
+  return (globalDb.db ??= database());
+}
+
+export const requireUser = cache(async () => {
+  const auth = createClient(await cookies());
+  const {
+    data: { user },
+  } = await auth.auth.getUser();
+  if (!user) redirect("/login");
+  const profile = await db().user.findUnique({
+    where: { id: user.id },
+    select: { id: true, name: true, role: true },
+  });
+  if (!profile || profile.role === "ADMIN") redirect("/login?error=access");
+  return profile;
+});
+export async function requireRole(role: "SUBMITTER" | "REVIEWER") {
+  const user = await requireUser();
+  if (user.role !== role) notFound();
+  return user;
+}
+async function scope() {
+  const user = await requireUser();
+  return user.role === "REVIEWER" ? {} : { submitterId: user.id };
+}
+export async function listVisibleSubmissions() {
+  return db().submission.findMany({
+    where: await scope(),
+    include: { submitter: true, assignee: true },
+    orderBy: { launchDate: "asc" },
+  });
+}
+export async function getVisibleSubmission(id: string) {
+  if (!z.guid().safeParse(id).success) notFound();
+  const item = await db().submission.findFirst({
+    where: { ...(await scope()), id },
+    include: {
+      currentVersion: { include: { comments: true } },
+      submitter: true,
+      assignee: true,
+    },
+  });
+  if (!item) notFound();
+  return item;
+}
