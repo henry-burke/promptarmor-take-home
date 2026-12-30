@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-const base = "http://127.0.0.1:" + (process.env.TEST_PORT || 3124);
+const base = process.env.TEST_ORIGIN
+  ? new URL(process.env.TEST_ORIGIN).origin
+  : "http://127.0.0.1:" + (process.env.TEST_PORT || 3124);
+assert.ok(base.startsWith("https://") || base.startsWith("http://127.0.0.1:"));
 export function browser() {
   const jar = new Map();
   return async (path, body) => {

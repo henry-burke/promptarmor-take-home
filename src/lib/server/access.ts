@@ -16,7 +16,8 @@ function database() {
   return new PrismaClient({
     adapter: new PrismaPg({
       connectionString: url.href,
-      max: 4,
+      max: process.env.VERCEL ? 2 : 4,
+      idleTimeoutMillis: 5000,
       ...(hosted
         ? {
             ssl: {

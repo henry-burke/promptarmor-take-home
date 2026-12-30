@@ -58,7 +58,7 @@ const image = (bytes) => new File([bytes], "sample.png", { type: "image/png" });
 body.set("asset", image(Buffer.from("not an image")));
 assert.equal((await owner(api, body)).status, 400);
 body.set("asset", image(new Uint8Array(5242881)));
-assert.equal((await owner(api, body)).status, 400);
+assert.ok([400, 413].includes((await owner(api, body)).status));
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a6kAAAAASUVORK5CYII=",
   "base64",

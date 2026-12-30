@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { channels, products, limit } from "@/lib/review/intake";
+import { channels, products, limit, fileType } from "@/lib/review/intake";
 import { ScanText, ArrowRight } from "lucide-react";
 type Previous = {
   id: string;
@@ -40,6 +40,38 @@ export function SubmissionForm({ previous }: { previous?: Previous }) {
     setBusy(true);
     setError("");
     try {
+      // Keep larger multipart requests below the serverless ingress limit.
+      if (asset instanceof File && asset.size > 4 * 1024 * 1024) {
+        const signature = new Uint8Array(await asset.slice(0, 8).arrayBuffer());
+        if (fileType(signature) !== asset.type) {
+          setError("Choose a valid PNG, JPEG or PDF.");
+          setBusy(false);
+          return;
+        }
+        const { createClient } = await import("@/utils/supabase/client");
+        const client = createClient();
+        const {
+          data: { user },
+        } = await client.auth.getUser();
+        if (!user) {
+          router.push("/login");
+          return;
+        }
+        const uploadId = crypto.randomUUID();
+        const { error } = await client.storage
+          .from("campaign-assets")
+          .upload(user.id + "/" + uploadId, asset, {
+            contentType: asset.type,
+            upsert: false,
+          });
+        if (error) {
+          setError("Upload failed. Retry or use an HTTPS link.");
+          setBusy(false);
+          return;
+        }
+        data.delete("asset");
+        data.set("uploadId", uploadId);
+      }
       const response = await fetch("/api/submissions", {
         method: "POST",
         body: data,

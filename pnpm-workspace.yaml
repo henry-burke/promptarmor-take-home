@@ -1,5 +1,13 @@
 allowBuilds:
-  '@embedded-postgres/*': true
+  # Local startup restores symlinks on demand. Skip native DB install scripts.
+  '@embedded-postgres/darwin-arm64': false
+  '@embedded-postgres/darwin-x64': false
+  '@embedded-postgres/linux-arm': false
+  '@embedded-postgres/linux-arm64': false
+  '@embedded-postgres/linux-ia32': false
+  '@embedded-postgres/linux-ppc64': false
+  '@embedded-postgres/linux-x64': false
+  '@embedded-postgres/windows-x64': false
   '@prisma/engines': true
   esbuild: true
   prisma: true

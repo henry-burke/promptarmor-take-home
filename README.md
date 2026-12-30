@@ -1,5 +1,7 @@
 # ClearPath Financial
 
+[Open the live demo](https://promptarmor-take-home.vercel.app/login) and choose Affiliate Marketer or Compliance Reviewer. The accounts share synthetic data. Do not upload real customer information.
+
 A compliance review workspace built with Next.js, Supabase Auth and Prisma. See [the project plan](PROJECT_PLAN.md) for scope and sequencing.
 
 ## Try the demo
@@ -28,7 +30,7 @@ The server verifies the Supabase user and reads the role from Postgres. Submitte
 
 ## Submission workflow
 
-Select New submission, enter a future launch in your browser’s local time and provide either an HTTPS creative link or a PNG, JPEG or PDF up to 5 MiB. The server checks the declared type and file signature. The private Supabase bucket uses per-owner paths and reviewer read access. Signed links last five minutes. The upload precedes the database transaction, so a failed write can leave an unreferenced object. Local Postgres alone cannot serve uploads.
+Select New submission, enter a future launch in your browser’s local time and provide either an HTTPS creative link or a PNG, JPEG or PDF up to 5 MiB. The server checks the declared type and file signature. The private Supabase bucket uses per-owner paths and reviewer read access. Signed links last five minutes. Files over 4 MiB go directly from the browser to private Storage. The server verifies the authenticated owner’s object, size and signature before saving. The upload precedes the database transaction, so a failed write can leave an unreferenced object. Local Postgres alone cannot serve uploads.
 
 Only pasted copy is scanned. ClearPath’s illustrative rules flag risky phrases, missing APR and approval language for loans and cards, and missing NMLS identifiers for mortgage copy. Findings are stored on v1 and require human review. The reviewer queue opens with pending and in-review items. Choose All statuses for historical records. Due within 48h excludes past launches and closed records. Queue dates are UTC.
 
@@ -49,3 +51,15 @@ As the affiliate, open **Spring Rewards Email** under Changes requested. Select 
 Launch badges use the target time when the page loads. Overdue means the launch has passed, urgent means under 48 hours remain and routine means at least 48 hours remain. Closed records have no badge.
 
 The reviewer dashboard covers all campaigns regardless of table filters. Open queue counts pending and in-review records. Auto-flagged is the percentage of current versions with warnings. Weekly approvals start Monday at 00:00 UTC. Average turnaround includes revision waits from initial submission until approval or rejection, measured using the final audit event. A dash indicates no observations.
+
+## Vercel deployment
+
+Use the Next.js preset and Node 24. Production needs the two public Supabase variables, the restricted DATABASE_URL (transaction pooler on port 6543), SUPABASE_DB_CA (the PEM contents), DEMO_ENABLED=true and both demo email/password pairs. Keep DIRECT_URL and provisioning IDs off Vercel. Apply migrations and seed separately before deployment. The build generates Prisma Client and compiles Next.js.
+
+Run the checks sequentially against the shared demo. The second check writes two synthetic campaigns.
+
+```sh
+export TEST_ORIGIN=https://promptarmor-take-home.vercel.app
+node scripts/check-auth.mjs
+node scripts/check-intake.mjs
+```
