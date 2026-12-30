@@ -1,102 +1,262 @@
 import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import type { Flag } from "@/lib/review/rules";
+import { checklist, type Flag } from "@/lib/review/rules";
+import { products, channels } from "@/lib/review/intake";
 import Link from "next/link";
-import { getVisibleSubmission, requireUser } from "@/lib/server/access";
-import { Badge, label } from "../../../ui";
-import { claim } from "../../../actions";
+import { db, getVisibleSubmission, requireUser } from "@/lib/server/access";
+import { Badge } from "../../../ui";
+import { review } from "../../../actions";
+import { Discussion } from "./discussion";
+import { Decisions } from "./decisions";
+import { Timeline, time } from "./timeline";
+
+const notices: Record<string, string> = {
+  stale:
+    "This review changed in another session. Your action wasn’t saved. Check the latest version, status and reviewer below.",
+  reason: "Provide a reason to request changes or reject.",
+  flags: "Acknowledge all flagged claims before approval.",
+  checklist: "Complete every checklist item before approval.",
+  invalid: "Check your input and try again on this version.",
+};
 export default async function Detail({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ version?: string; notice?: string }>;
 }) {
   const user = await requireUser(),
-    item = await getVisibleSubmission((await params).id),
-    version = item.currentVersion;
-  const flags = (version?.precheckFlags ?? []) as Flag[];
-  const asset = version?.assetKey
+    item = await getVisibleSubmission((await params).id);
+  const query = await searchParams;
+  const version = item.versions.find((v) =>
+    query.version
+      ? String(v.versionNumber) === query.version
+      : v.id === item.currentVersionId,
+  );
+  if (!version) notFound();
+  const current = version.id === item.currentVersionId,
+    closed = ["APPROVED", "REJECTED"].includes(item.status);
+  const writable = current && !closed;
+  const reviewer = user.role === "REVIEWER",
+    mine = item.assigneeId === user.id;
+  const canDecide = writable && reviewer && mine && item.status === "IN_REVIEW";
+  const people = await db().user.findMany({
+    where: { role: "REVIEWER" },
+    select: { id: true, name: true },
+  });
+  const others = people.filter((p) => p.id !== user.id);
+  const action = review.bind(null, {
+    id: item.id,
+    status: item.status,
+    assigneeId: item.assigneeId,
+    versionId: version.id,
+  });
+  const flags = (version.precheckFlags ?? []) as Flag[];
+  const asset = version.assetKey
     ? (
         await createClient(await cookies())
           .storage.from("campaign-assets")
           .createSignedUrl(version.assetKey, 300)
       ).data?.signedUrl
-    : version?.assetUrl;
+    : version.assetUrl;
+  const notes = version.comments.map((c) => ({
+    id: c.id,
+    parentId: c.parentId,
+    body: c.body,
+    quote: c.quote,
+    startOffset: c.startOffset,
+    endOffset: c.endOffset,
+    name: c.user.name,
+    time: time(c.createdAt),
+  }));
+  const decision = version.events.find(
+    (e) =>
+      e.action === "STATUS_CHANGED" &&
+      (e.metadata as { reason?: string }).reason,
+  );
+  const reason = (decision?.metadata as { reason?: string } | undefined)
+    ?.reason;
   return (
     <>
-      <Link className="text-teal-800" href="/queue">
+      <Link className="text-sm text-teal-800" href="/queue">
         ← Back to queue
       </Link>
-      <h1 className="heading">{item.title}</h1>
-      <section className="panel p-7 space-y-6">
+      <div className="flex items-center gap-4 flex-wrap my-4">
+        <h1 className="text-3xl font-bold break-words">{item.title}</h1>
         <Badge status={item.status} />
-        <p>
-          {label(item.productLine)} · {label(item.channel)} · Submitted by{" "}
-          {item.submitter.name}
+      </div>
+      <p className="text-sm text-slate-600">
+        {products[item.productLine]} · {channels[item.channel]} ·{" "}
+        {item.submitter.name} · Launch {time(item.launchDate)}
+      </p>
+      {query.notice && Object.hasOwn(notices, query.notice) && (
+        <p className="mt-4 bg-amber-50 text-amber-900 p-4" role="alert">
+          {notices[query.notice]}
         </p>
-        <p className="eyebrow">Campaign copy · v{version?.versionNumber}</p>
-        <p className="whitespace-pre-wrap break-words">{version?.copyText}</p>
-        <div className="flex flex-wrap gap-5 text-sm text-teal-800">
-          {asset ? (
-            <a
-              className="underline"
-              href={asset}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open creative{version?.assetKey ? " · link expires in 5 min" : ""}
-            </a>
-          ) : (
-            <p>Asset unavailable. Refresh to retry.</p>
-          )}
-          {version?.targetUrl && (
-            <a
-              className="underline"
-              target="_blank"
-              rel="noreferrer"
-              href={version.targetUrl}
-            >
-              Open destination
-            </a>
-          )}
+      )}
+      {reason && (
+        <p className="mt-4 border-l-4 border-orange-400 bg-orange-50 p-4 break-words">
+          <strong>Reviewer feedback · v{version.versionNumber}</strong>
+          <br />
+          {reason}
+        </p>
+      )}
+      <div className="grid lg:grid-cols-[1.15fr_1fr] items-start gap-6 mt-6">
+        <div className="min-w-0 space-y-5">
+          <section className="panel p-6 space-y-4">
+            <div className="flex justify-between flex-wrap gap-3 items-center">
+              <h2 className="eyebrow">
+                Campaign copy · v{version.versionNumber}
+              </h2>
+              <nav aria-label="Versions" className="flex gap-1 flex-wrap">
+                {item.versions.map((v) => (
+                  <Link
+                    key={v.id}
+                    href={"?version=" + v.versionNumber}
+                    aria-current={v.id === version.id ? "page" : undefined}
+                    className={
+                      "px-3 py-1 rounded-md text-sm " +
+                      (v.id === version.id
+                        ? "bg-teal-800 text-white"
+                        : "bg-slate-100")
+                    }
+                  >
+                    v{v.versionNumber}
+                    {v.id === item.currentVersionId ? " · Latest" : ""}
+                  </Link>
+                ))}
+              </nav>
+            </div>
+            {!writable && (
+              <p className="text-sm text-slate-600">
+                {current ? "Review closed" : "Earlier version"} · Read-only
+              </p>
+            )}
+            <div className="flex gap-4 flex-wrap text-teal-800 text-sm">
+              {asset ? (
+                <a
+                  className="underline"
+                  href={asset}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open creative
+                  {version.assetKey ? " · link expires in 5 min" : ""}
+                </a>
+              ) : (
+                <p>Asset unavailable. Refresh to retry.</p>
+              )}
+              {version.targetUrl && (
+                <a
+                  className="underline"
+                  href={version.targetUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open destination
+                </a>
+              )}
+            </div>
+            <Discussion
+              key={version.id + item.status}
+              copy={version.copyText}
+              notes={notes}
+              action={writable ? action : undefined}
+            />
+          </section>
         </div>
-        <div className="border-t border-slate-200 pt-5 space-y-3">
-          <h2 className="font-bold">
-            Copy pre-check · {flags.length}{" "}
-            {flags.length === 1 ? "flag" : "flags"}
-          </h2>
-          {!flags.length && (
-            <p>No automated warnings. Human review is still required.</p>
-          )}
-          {flags.map((f) => (
-            <section
-              key={f.id}
-              className="rounded-xl bg-amber-50 p-4 break-words"
-            >
-              <strong className="text-amber-950">
-                {f.severity === "high" ? "High priority · " : ""}
-                {f.message}
-              </strong>
-              {f.excerpt && <blockquote>“{f.excerpt}”</blockquote>}
-              <p className="text-sm mt-1">{f.next}</p>
+        <aside className="min-w-0 space-y-5">
+          <section className="panel p-5 space-y-3">
+            <p className="text-sm">
+              Reviewer · <strong>{item.assignee?.name ?? "Unassigned"}</strong>
+            </p>
+            {writable &&
+              reviewer &&
+              item.status === "PENDING" &&
+              (!item.assigneeId || mine) && (
+                <form action={action}>
+                  <input type="hidden" name="intent" value="claim" />
+                  <button className="primary">
+                    {mine ? "Resume review" : "Claim review"}
+                  </button>
+                </form>
+              )}
+            {canDecide && others.length > 0 && (
+              <form action={action} className="flex gap-2 items-end">
+                <input type="hidden" name="intent" value="assign" />
+                <label>
+                  Transfer to
+                  <select required name="reviewer">
+                    {others.map((p) => (
+                      <option value={p.id} key={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="primary">Reassign</button>
+              </form>
+            )}
+          </section>
+          <section className="panel p-5 space-y-3">
+            <h2 className="font-bold">
+              Copy pre-check · {flags.length}{" "}
+              {flags.length === 1 ? "flag" : "flags"}
+            </h2>
+            {!flags.length && (
+              <p className="text-sm">
+                No automated warnings. Human review is still required.
+              </p>
+            )}
+            {flags.map((f) => (
+              <div
+                key={f.id}
+                className="rounded-xl bg-amber-50 p-4 text-sm break-words"
+              >
+                <strong className="text-amber-950">
+                  {f.severity === "high" ? "High priority · " : ""}
+                  {f.message}
+                </strong>
+                {f.excerpt && <blockquote>“{f.excerpt}”</blockquote>}
+                <p className="mt-1">{f.next}</p>
+              </div>
+            ))}
+          </section>
+          {canDecide ? (
+            <section className="panel p-5">
+              <Decisions
+                key={version.id}
+                number={version.versionNumber}
+                action={action}
+                checks={checklist(item.productLine)}
+                flagged={!!flags.length}
+              />
             </section>
-          ))}
-        </div>
-        {version?.comments.map((c) => (
-          <blockquote key={c.id} className="border-l-4 border-teal-600 pl-4">
-            {c.body}
-          </blockquote>
-        ))}
-        <p>Reviewer · {item.assignee?.name ?? "Unassigned"}</p>
-        {user.role === "REVIEWER" &&
-          item.status === "PENDING" &&
-          !item.assigneeId && (
-            <form action={claim.bind(null, item.id)}>
-              <button className="bg-teal-800 text-white rounded-lg px-5 py-3">
-                Claim review
-              </button>
-            </form>
+          ) : (
+            reviewer &&
+            writable && (
+              <section className="panel p-5">
+                <h2 className="font-bold">Compliance checklist</h2>
+                <ul className="list-disc pl-5 text-sm space-y-2 my-3">
+                  {Object.values(checklist(item.productLine)).map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+                <p className="text-xs text-slate-500">
+                  Only the assigned reviewer can decide an active review.
+                </p>
+              </section>
+            )
           )}
-      </section>
+        </aside>
+      </div>
+      <Timeline
+        people={Object.fromEntries(people.map((p) => [p.id, p.name]))}
+        events={item.versions.flatMap((v) =>
+          v.events.map((e) => ({ ...e, number: v.versionNumber })),
+        )}
+      />
     </>
   );
 }

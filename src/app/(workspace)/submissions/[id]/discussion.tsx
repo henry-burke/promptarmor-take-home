@@ -1,0 +1,192 @@
+"use client";
+import { useRef, useState } from "react";
+import { useFormStatus } from "react-dom";
+import { MessageSquare } from "lucide-react";
+
+type Note = {
+  id: string;
+  name: string;
+  body: string;
+  parentId: string | null;
+  quote: string | null;
+  startOffset: number | null;
+  endOffset: number | null;
+  time: string;
+};
+type Action = (form: FormData) => Promise<void>;
+function Post({ text }: { text: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button className="primary" disabled={pending}>
+      {pending ? "Posting…" : text}
+    </button>
+  );
+}
+export function Discussion({
+  copy,
+  notes,
+  action,
+}: {
+  copy: string;
+  notes: Note[];
+  action?: Action;
+}) {
+  const area = useRef<HTMLParagraphElement>(null);
+  const [selection, setSelection] = useState<{
+    start: number;
+    end: number;
+    quote: string;
+  } | null>(null);
+  function select() {
+    const selected = window.getSelection(),
+      root = area.current;
+    if (!root || !selected?.rangeCount || !action) return;
+    const range = selected.getRangeAt(0);
+    if (
+      !root.contains(range.commonAncestorContainer) ||
+      !range.toString().trim()
+    )
+      return;
+    const before = range.cloneRange();
+    before.selectNodeContents(root);
+    before.setEnd(range.startContainer, range.startOffset);
+    const start = before.toString().length,
+      end = start + range.toString().length;
+    setSelection({ start, end, quote: copy.slice(start, end) });
+  }
+  const boundaries = [
+    ...new Set([
+      0,
+      copy.length,
+      ...notes.flatMap((n) =>
+        n.startOffset !== null && n.endOffset !== null
+          ? [n.startOffset, n.endOffset]
+          : [],
+      ),
+    ]),
+  ].sort((a, b) => a - b);
+  function note(n: Note) {
+    return (
+      <div className="space-y-2 text-sm">
+        <p className="font-semibold">
+          {n.name}{" "}
+          <span className="text-xs font-normal text-slate-500">{n.time}</span>
+        </p>
+        {n.quote && (
+          <blockquote className="border-l-2 border-amber-500 pl-3 text-slate-600">
+            “{n.quote}”
+          </blockquote>
+        )}
+        <p className="whitespace-pre-wrap">{n.body}</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p
+        ref={area}
+        tabIndex={0}
+        onPointerUp={select}
+        onKeyUp={select}
+        className="whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-5 leading-7"
+      >
+        {boundaries.slice(1).map((end, i) => {
+          const start = boundaries[i],
+            text = copy.slice(start, end);
+          const anchor = notes.find(
+            (n) =>
+              n.startOffset !== null &&
+              n.endOffset !== null &&
+              n.startOffset <= start &&
+              n.endOffset >= end,
+          );
+          return anchor ? (
+            <mark key={start} className="bg-amber-200" title={anchor.body}>
+              {text}
+            </mark>
+          ) : (
+            text
+          );
+        })}
+      </p>
+      <h2 className="font-bold flex items-center gap-2">
+        <MessageSquare size={18} />
+        Discussion ({notes.length})
+      </h2>
+      {action && (
+        <form action={action} className="space-y-3">
+          <input type="hidden" name="intent" value="comment" />
+          {selection ? (
+            <div className="p-3 rounded bg-amber-50 text-sm break-words">
+              <input type="hidden" name="start" value={selection.start} />
+              <input type="hidden" name="end" value={selection.end} />
+              <input type="hidden" name="quote" value={selection.quote} />“
+              {selection.quote}”{" "}
+              <button
+                type="button"
+                className="underline"
+                onClick={() => setSelection(null)}
+              >
+                Clear selection
+              </button>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500">
+              Select text in the copy to attach a comment, or leave a general
+              note.
+            </p>
+          )}
+          <textarea
+            name="body"
+            aria-label="Comment"
+            required
+            maxLength={3000}
+            rows={3}
+            placeholder="Add feedback…"
+          />
+          <Post text="Post comment" />
+        </form>
+      )}
+      {notes
+        .filter((n) => !n.parentId)
+        .map((n) => (
+          <article
+            id={"comment-" + n.id}
+            key={n.id}
+            className="space-y-3 border-t border-slate-200 pt-4 break-words target:bg-teal-50"
+          >
+            {note(n)}
+            {notes
+              .filter((reply) => reply.parentId === n.id)
+              .map((reply) => (
+                <div
+                  key={reply.id}
+                  id={"comment-" + reply.id}
+                  className="ml-4 border-l-2 border-teal-100 pl-4 target:bg-teal-50"
+                >
+                  {note(reply)}
+                </div>
+              ))}
+            {action && (
+              <details>
+                <summary className="cursor-pointer text-sm text-teal-800">
+                  Reply
+                </summary>
+                <form action={action} className="space-y-2">
+                  <input type="hidden" name="intent" value="comment" />
+                  <input type="hidden" name="parentId" value={n.id} />
+                  <textarea
+                    aria-label={"Reply to " + n.name}
+                    name="body"
+                    required
+                    maxLength={3000}
+                  />
+                  <Post text="Send reply" />
+                </form>
+              </details>
+            )}
+          </article>
+        ))}
+    </>
+  );
+}

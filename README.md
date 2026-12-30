@@ -33,3 +33,11 @@ Select New submission, enter a future launch in your browser’s local time and 
 Only pasted copy is scanned. ClearPath’s illustrative rules flag risky phrases, missing APR and approval language for loans and cards, and missing NMLS identifiers for mortgage copy. Findings are stored on v1 and require human review. The reviewer queue opens with pending and in-review items. Choose All statuses for historical records. Due within 48h excludes past launches and closed records. Queue dates are UTC.
 
 Run `pnpm test` for rule, validation and timing tests. With the local production server on port 3124, `node scripts/check-intake.mjs` exercises both roles, duplicate protection, filtering and private downloads. Each run adds two demo campaigns and a tiny PNG. Use only in an isolated demo environment.
+
+## Review workspace
+
+Open a pending campaign as Compliance Reviewer and claim it. For **Everyday cashback**, compare v1 and v2 and resume the retained assignment. Earlier versions are read-only. Select text in the campaign copy before posting to attach a highlighted excerpt. Either role can reply to a thread on the current open version.
+
+Only the assigned reviewer can decide. Approval requires every product check and acknowledgement of any automated flags. Changes and rejection require a reason. Expand **Decision record** in the timeline to inspect the saved checklist. Approval and rejection close the record. Reassignment appears when another reviewer exists. The hosted demo has one reviewer.
+
+The seed creates nine fixtures on an empty database and preserves existing records. With the local Postgres server running, use `pnpm test:workflow` to migrate a disposable database, seed twice, race two reviewers, test stale updates, validate comments and exercise all decisions. The test temporarily denies audit writes inside that database to verify rollback and removes the test database when finished.

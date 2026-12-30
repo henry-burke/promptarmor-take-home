@@ -59,3 +59,27 @@ export function checkCopy(product: ProductLine, copy: string) {
   }
   return flags;
 }
+
+export function checklist(product: ProductLine) {
+  const productChecks = {
+    PERSONAL_LOAN: {
+      apr: "Loan APR matches the offer",
+      creditApproval: "Credit approval condition is visible",
+      terms: "Fees and repayment terms are accurate",
+    },
+    CREDIT_CARD: {
+      apr: "Purchase APR matches the offer",
+      creditApproval: "Credit approval condition is visible",
+      rewards: "Rewards, fees and exclusions are clear",
+    },
+    MORTGAGE: {
+      nmls: "NMLS identifier matches the lender",
+      qualification: "Prequalification is distinguished from approval",
+    },
+  };
+  return {
+    ...productChecks[product],
+    claims: "Claims are supported and not misleading",
+    creative: "Creative and destination match the submitted offer",
+  };
+}

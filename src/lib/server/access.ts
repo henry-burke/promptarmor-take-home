@@ -74,7 +74,16 @@ export async function getVisibleSubmission(id: string) {
   const item = await db().submission.findFirst({
     where: { ...(await scope()), id },
     include: {
-      currentVersion: { include: { comments: true } },
+      versions: {
+        orderBy: { versionNumber: "desc" },
+        include: {
+          comments: {
+            orderBy: { createdAt: "asc" },
+            include: { user: { select: { name: true } } },
+          },
+          events: { include: { actor: { select: { name: true } } } },
+        },
+      },
       submitter: true,
       assignee: true,
     },

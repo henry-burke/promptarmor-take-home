@@ -1,8 +1,12 @@
 "use server";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { db, requireRole } from "@/lib/server/access";
+import { db, requireUser } from "@/lib/server/access";
+import { revalidatePath } from "next/cache";
+import { runWorkflow, type Snapshot } from "@/lib/server/workflow";
+import { z } from "zod";
+import { Status } from "@prisma/client";
 
 export async function login(form: FormData) {
   const role = form.get("role");
@@ -32,30 +36,22 @@ export async function logout() {
   if (error) throw Error("Could not sign out. Please retry.");
   redirect("/login");
 }
-export async function claim(id: string) {
-  const user = await requireRole("REVIEWER");
-  await db().$transaction(async (tx) => {
-    const row = await tx.submission.findUnique({ where: { id } });
-    if (!row?.currentVersionId) return;
-    const result = await tx.submission.updateMany({
-      where: {
-        id,
-        status: "PENDING",
-        assigneeId: null,
-        currentVersionId: row.currentVersionId,
-      },
-      data: { status: "IN_REVIEW", assigneeId: user.id },
-    });
-    if (result.count)
-      await tx.auditLog.create({
-        data: {
-          actorId: user.id,
-          submissionId: id,
-          versionId: row.currentVersionId,
-          action: "STATUS_CHANGED",
-          metadata: { from: "PENDING", to: "IN_REVIEW", assigneeId: user.id },
-        },
-      });
-  });
-  redirect("/submissions/" + id);
+
+export async function review(snapshot: Snapshot, form: FormData) {
+  const user = await requireUser();
+  const expected = z
+    .object({
+      id: z.guid(),
+      versionId: z.guid(),
+      status: z.enum(Status),
+      assigneeId: z.guid().nullable(),
+    })
+    .safeParse(snapshot);
+  if (!expected.success) notFound();
+  const result = await runWorkflow(db(), user, expected.data, form);
+  if (result === "forbidden") notFound();
+  const path = "/submissions/" + expected.data.id;
+  revalidatePath(path);
+  revalidatePath("/queue");
+  redirect(path + (result === "ok" ? "" : "?notice=" + result));
 }

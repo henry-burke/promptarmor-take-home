@@ -43,6 +43,7 @@
     "db:setup": "prisma generate && prisma migrate deploy && prisma db seed",
     "db:seed": "prisma db seed",
     "db:check": "node scripts/check-db.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:workflow": "tsx scripts/check-workflow.ts"
   }
 }
