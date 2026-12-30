@@ -41,3 +41,54 @@ td {
 th {
   @apply text-xs text-slate-500 bg-slate-50 font-semibold;
 }
+
+:focus-visible {
+  outline: 3px solid #0d9488;
+  outline-offset: 3px;
+}
+main {
+  overflow-wrap: anywhere;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+.panel {
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  .queue,
+  .queue tbody,
+  .queue tr,
+  .queue td {
+    display: block;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .queue thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .queue tr {
+    padding: 1rem;
+    border-top: 1px solid #e2e8f0;
+  }
+  .queue td {
+    padding: 0.35rem 0;
+  }
+  .queue td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .queue td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    color: #475569;
+  }
+}

@@ -53,3 +53,12 @@ export function fileType(bytes: Uint8Array) {
     sig.every((v, i) => bytes[i] === v),
   )?.[0];
 }
+
+export const revision = intake
+  .pick({ copyText: true, assetUrl: true, targetUrl: true })
+  .extend({
+    submissionId: z.guid(),
+    previousVersionId: z.guid(),
+    source: z.enum(["keep", "link", "upload"]),
+  });
+export type Revision = z.infer<typeof revision>;

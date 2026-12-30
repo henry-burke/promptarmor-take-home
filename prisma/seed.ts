@@ -151,8 +151,9 @@ async function seed() {
         if (await tx.submission.findUnique({ where: { id: submissionId } }))
           continue;
         const { copyText, status, revision, reason, hours, ...fields } = item;
+        const seedTime = Date.now();
         const at = (minutes: number) =>
-          new Date(Date.now() - (180 - minutes) * 60000);
+          new Date(seedTime - (180 - minutes) * 60000);
         const versionId = uuid(20 + i);
         const ref = { submissionId, versionId };
         await tx.submission.create({
@@ -162,7 +163,7 @@ async function seed() {
             requestId: uuid(30 + i),
             submitterId: author,
             createdAt: at(0),
-            launchDate: new Date(Date.now() + hours * 3600000),
+            launchDate: new Date(seedTime + hours * 3600000),
           },
         });
         await tx.submissionVersion.create({

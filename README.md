@@ -41,3 +41,11 @@ Open a pending campaign as Compliance Reviewer and claim it. For **Everyday cash
 Only the assigned reviewer can decide. Approval requires every product check and acknowledgement of any automated flags. Changes and rejection require a reason. Expand **Decision record** in the timeline to inspect the saved checklist. Approval and rejection close the record. Reassignment appears when another reviewer exists. The hosted demo has one reviewer.
 
 The seed creates nine fixtures on an empty database and preserves existing records. With the local Postgres server running, use `pnpm test:workflow` to migrate a disposable database, seed twice, race two reviewers, test stale updates, validate comments and exercise all decisions. The test temporarily denies audit writes inside that database to verify rollback and removes the test database when finished.
+
+## Revisions and queue metrics
+
+As the affiliate, open **Spring Rewards Email** under Changes requested. Select **Revise submission**, remove the approval guarantee and submit v2. Copy, creative and destination can change. The campaign details and assigned reviewer stay fixed. The server checks the owner, status and version, reruns the rules and records the new version and status transition atomically. As the assigned reviewer, resume the pending campaign and complete the fresh checklist. Switch to v1 to see the original feedback.
+
+Launch badges use the target time when the page loads. Overdue means the launch has passed, urgent means under 48 hours remain and routine means at least 48 hours remain. Closed records have no badge.
+
+The reviewer dashboard covers all campaigns regardless of table filters. Open queue counts pending and in-review records. Auto-flagged is the percentage of current versions with warnings. Weekly approvals start Monday at 00:00 UTC. Average turnaround includes revision waits from initial submission until approval or rejection, measured using the final audit event. A dash indicates no observations.

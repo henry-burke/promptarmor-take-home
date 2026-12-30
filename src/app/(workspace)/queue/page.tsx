@@ -1,9 +1,11 @@
+import { Metrics } from "./metrics";
+import { throughput } from "@/lib/server/metrics";
 import Link from "next/link";
-import { Flag, Plus, SlidersHorizontal } from "lucide-react";
+import { Inbox, Flag, Plus, SlidersHorizontal } from "lucide-react";
 import { db, listVisibleSubmissions, requireUser } from "@/lib/server/access";
-import { Badge, label } from "../../ui";
+import { Badge, LaunchBadge, label } from "../../ui";
 import { Status } from "@prisma/client";
-import { filters, urgency } from "@/lib/review/queue";
+import { filters } from "@/lib/review/queue";
 import { products, channels } from "@/lib/review/intake";
 
 export default async function Queue({
@@ -15,14 +17,27 @@ export default async function Queue({
     reviewer = user.role === "REVIEWER",
     now = new Date();
   const filter = filters(await searchParams, reviewer, now);
-  const [rows, reviewers] = await Promise.all([
+  const [rows, reviewers, stats] = await Promise.all([
     listVisibleSubmissions(filter.where),
     db().user.findMany({
       where: { role: "REVIEWER" },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    reviewer ? throughput(db(), now) : null,
   ]);
+  const empty =
+    !rows.length &&
+    (stats
+      ? stats.total === 0
+      : !(await db().submission.count({ where: { submitterId: user.id } })));
+  const caughtUp =
+    !rows.length &&
+    !empty &&
+    filter.status === "OPEN" &&
+    !filter.product &&
+    !filter.assignee &&
+    !filter.soon;
   return (
     <>
       <div className="flex flex-wrap justify-between items-center mb-5 gap-3">
@@ -39,6 +54,7 @@ export default async function Queue({
           </Link>
         )}
       </div>
+      {stats && <Metrics stats={stats} />}
       <section className="panel">
         <form
           action="/queue"
@@ -103,84 +119,113 @@ export default async function Queue({
             Reset filters
           </Link>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr>
-                {[
-                  "Campaign",
-                  "Status",
-                  "Assignee",
-                  "Flags",
-                  "Launch · UTC",
-                ].map((h) => (
-                  <th key={h}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map((row) => {
-                const flags = row.currentVersion?.precheckFlags,
-                  count = Array.isArray(flags) ? flags.length : 0,
-                  priority = urgency(row.status, row.launchDate, now);
-                return (
-                  <tr key={row.id} className="hover:bg-teal-50/40">
-                    <td className="min-w-56 max-w-80">
-                      <Link
-                        className="font-semibold text-teal-900 hover:underline break-words"
-                        href={"/submissions/" + row.id}
-                      >
-                        {row.title}
-                      </Link>
-                      <p className="text-slate-500 mt-1 text-xs">
-                        {products[row.productLine]} · {channels[row.channel]}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {row.submitter.name}
-                      </p>
-                    </td>
-                    <td>
-                      <Badge status={row.status} />
-                    </td>
-                    <td>{row.assignee?.name || "Unassigned"}</td>
-                    <td>
-                      <span
-                        className={
-                          "flex items-center gap-1 " +
-                          (count ? "text-orange-800" : "text-slate-400")
-                        }
-                      >
-                        <Flag size={14} />
-                        {count}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap">
-                      {row.launchDate
-                        .toISOString()
-                        .slice(0, 16)
-                        .replace("T", " ")}
-                      {priority && (
-                        <p
+        {!!rows.length && (
+          <div className="overflow-x-auto">
+            <table className="queue w-full text-sm">
+              <thead>
+                <tr>
+                  {[
+                    "Campaign",
+                    "Status",
+                    "Assignee",
+                    "Flags",
+                    "Launch · UTC",
+                  ].map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => {
+                  const flags = row.currentVersion?.precheckFlags,
+                    count = Array.isArray(flags) ? flags.length : 0;
+                  return (
+                    <tr key={row.id} className="hover:bg-teal-50/40">
+                      <td className="min-w-56 max-w-80">
+                        <Link
+                          className="font-semibold text-teal-900 hover:underline break-words"
+                          href={"/submissions/" + row.id}
+                        >
+                          {row.title}
+                        </Link>
+                        <p className="text-slate-500 mt-1 text-xs">
+                          {products[row.productLine]} · {channels[row.channel]}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {row.submitter.name}
+                        </p>
+                      </td>
+                      <td data-label="Status">
+                        <Badge status={row.status} />
+                      </td>
+                      <td data-label="Assignee">
+                        {row.assignee?.name || "Unassigned"}
+                      </td>
+                      <td data-label="Flags">
+                        <span
                           className={
-                            priority === "Routine"
-                              ? "text-xs text-slate-500"
-                              : "text-xs text-red-700 font-bold"
+                            "flex items-center gap-1 " +
+                            (count ? "text-orange-800" : "text-slate-400")
                           }
                         >
-                          {priority}
-                        </p>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                          <Flag size={14} />
+                          {count}
+                        </span>
+                      </td>
+                      <td
+                        data-label="Launch · UTC"
+                        className="whitespace-nowrap"
+                      >
+                        {row.launchDate
+                          .toISOString()
+                          .slice(0, 16)
+                          .replace("T", " ")}
+                        <div className="mt-1">
+                          <LaunchBadge
+                            status={row.status}
+                            launch={row.launchDate}
+                            now={now}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         {!rows.length && (
-          <p className="p-10 text-center text-slate-600">
-            No submissions match these filters.
-          </p>
+          <div className="text-center border-t border-slate-100 p-9">
+            <Inbox className="mx-auto text-teal-700 mb-3" size={30} />
+            <h2 className="text-lg font-semibold">
+              {empty
+                ? "No submissions yet"
+                : caughtUp
+                  ? "You’re caught up"
+                  : "No submissions match these filters"}
+            </h2>
+            <p className="mt-2 mb-5 text-sm text-slate-600">
+              {empty
+                ? reviewer
+                  ? "New campaigns will appear here when they’re submitted."
+                  : "Send your first campaign for compliance review."
+                : caughtUp
+                  ? "No campaigns are pending or in review."
+                  : "Try a different status, product, assignee or launch window."}
+            </p>
+            {!empty ? (
+              <Link className="primary" href="/queue?status=ALL">
+                {caughtUp ? "View all submissions" : "Clear all filters"}
+              </Link>
+            ) : (
+              !reviewer && (
+                <Link className="primary" href="/submissions/new">
+                  Create first submission
+                </Link>
+              )
+            )}
+          </div>
         )}
       </section>
     </>

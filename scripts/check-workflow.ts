@@ -1,3 +1,5 @@
+import { resubmit } from "../src/lib/server/revision";
+import { throughput, mondayUTC } from "../src/lib/server/metrics";
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -37,7 +39,27 @@ async function test() {
         ["node_modules/prisma/build/index.js", ...args],
         { env, stdio: "inherit" },
       );
+
+      if (args[0] === "migrate")
+        assert.deepEqual(await throughput(db, new Date()), {
+          total: 0,
+          open: 0,
+          flagged: null,
+          average: null,
+          approved: 0,
+        });
     }
+    const now = new Date();
+    const approvalEvent = await db.auditLog.findFirstOrThrow({
+      where: { metadata: { path: ["to"], equals: "APPROVED" } },
+    });
+    assert.deepEqual(await throughput(db, now), {
+      total: 9,
+      open: 6,
+      flagged: 56,
+      average: 1800000,
+      approved: Number(approvalEvent.createdAt >= mondayUTC(now)),
+    });
     assert.equal(await db.submission.count(), 9);
     assert.equal(await db.submissionVersion.count(), 10);
     assert.equal(
@@ -193,6 +215,69 @@ async function test() {
         { reason: "Update APR" },
       ),
       "ok",
+    );
+
+    const title = "Spring Rewards Email";
+    const before = await snapshot(title);
+    const payload = {
+      submissionId: before.id,
+      previousVersionId: before.versionId,
+      copyText: "Apply for rewards. 19% APR. Subject to credit approval.",
+      source: "link" as const,
+      assetUrl: "https://example.com/new",
+      targetUrl: "",
+    };
+    assert.equal(await resubmit(db, outsider.id, payload, null), null);
+    await owner.query("REVOKE INSERT ON audit_logs FROM clearpath_app");
+    await assert.rejects(
+      resubmit(db, author.id, payload, null),
+      /permission denied|audit_logs|not allowed/i,
+    );
+    await owner.query("GRANT INSERT ON audit_logs TO clearpath_app");
+    assert.deepEqual(await snapshot(title), before);
+    const attempts = await Promise.all([
+      resubmit(db, author.id, payload, null),
+      resubmit(db, author.id, payload, null),
+    ]);
+    assert.equal(attempts.filter(Boolean).length, 1);
+    const after = await snapshot(title);
+    assert.equal(after.assigneeId, actor.id);
+    assert.equal(after.status, "PENDING");
+    assert.equal(
+      await send(author, before, "comment", { body: "Stale note" }),
+      "stale",
+    );
+    assert.equal(await resubmit(db, author.id, payload, null), null);
+    const versions = await db.submissionVersion.findMany({
+      where: { submissionId: before.id },
+      include: { comments: true, events: true },
+      orderBy: { versionNumber: "asc" },
+    });
+    assert.equal(versions.length, 2);
+    assert.equal(versions[0].comments[0].quote, "Guaranteed approval");
+    assert.deepEqual(versions[1].precheckFlags, []);
+    assert.equal(versions[1].comments.length, 0);
+    assert.equal(versions[1].events[0].action, "VERSION_UPLOADED");
+    assert.equal(await send(actor, after, "claim"), "ok");
+    const resumed = await snapshot(title);
+    assert.equal(await send(actor, resumed, "APPROVED"), "checklist");
+    assert.equal(
+      await send(
+        actor,
+        resumed,
+        "APPROVED",
+        Object.fromEntries(
+          Object.keys(checklist("CREDIT_CARD")).map((id) => [
+            "check-" + id,
+            "yes",
+          ]),
+        ),
+      ),
+      "ok",
+    );
+    assert.equal((await snapshot(title)).status, "APPROVED");
+    console.log(
+      "Throughput, revision races, rollback, v1 history and fresh v2 approval passed",
     );
     console.log(
       "Nine fixtures, assignment race, stale versions, comments, rollback and decisions passed",

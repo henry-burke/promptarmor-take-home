@@ -5,7 +5,7 @@ import { checklist, type Flag } from "@/lib/review/rules";
 import { products, channels } from "@/lib/review/intake";
 import Link from "next/link";
 import { db, getVisibleSubmission, requireUser } from "@/lib/server/access";
-import { Badge } from "../../../ui";
+import { Badge, LaunchBadge } from "../../../ui";
 import { review } from "../../../actions";
 import { Discussion } from "./discussion";
 import { Decisions } from "./decisions";
@@ -85,6 +85,15 @@ export default async function Detail({
       <div className="flex items-center gap-4 flex-wrap my-4">
         <h1 className="text-3xl font-bold break-words">{item.title}</h1>
         <Badge status={item.status} />
+        <LaunchBadge status={item.status} launch={item.launchDate} />
+        {current && !reviewer && item.status === "CHANGES_REQUESTED" && (
+          <Link
+            className="primary"
+            href={"/submissions/" + item.id + "/revise"}
+          >
+            Revise submission
+          </Link>
+        )}
       </div>
       <p className="text-sm text-slate-600">
         {products[item.productLine]} · {channels[item.channel]} ·{" "}

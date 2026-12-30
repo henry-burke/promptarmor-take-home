@@ -2,8 +2,9 @@ import { cookies } from "next/headers";
 import { db, requireRole } from "@/lib/server/access";
 import { createClient } from "@/utils/supabase/server";
 import { checkCopy, rulesetId } from "@/lib/review/rules";
-import { fileType, limit, intake } from "@/lib/review/intake";
+import { fileType, limit, intake, revision } from "@/lib/review/intake";
 
+import { editable, resubmit } from "@/lib/server/revision";
 function fail(error: string, status = 400) {
   return Response.json({ error }, { status });
 }
@@ -25,20 +26,41 @@ export async function POST(request: Request) {
     form.getAll("assetUrl").length > 1
   )
     return fail("Invalid form.");
-  const result = intake.safeParse(Object.fromEntries(form));
+  const schema = form.has("submissionId") ? revision : intake;
+  const result = schema.safeParse(Object.fromEntries(form));
   if (!result.success) return fail(result.error.issues[0].message);
   const { assetUrl, targetUrl, copyText, ...fields } = result.data;
   const file = form.get("asset");
   const upload = file instanceof File && file.name ? file : null;
-  if (Boolean(upload) === Boolean(assetUrl))
+  const stale = () =>
+    fail(
+      "This version is no longer open for changes. Return to the campaign to view the latest version.",
+      409,
+    );
+  if ("submissionId" in fields) {
+    const prior = await db().submission.findFirst({
+      where: editable(user.id, { ...fields, copyText, assetUrl, targetUrl }),
+      select: { currentVersion: { select: { assetKey: true } } },
+    });
+    if (!prior) return stale();
+    if (
+      (fields.source === "keep" && !prior.currentVersion?.assetKey) ||
+      Boolean(upload) !== (fields.source === "upload") ||
+      Boolean(assetUrl) !== (fields.source === "link")
+    )
+      return fail("Select one valid creative asset.");
+  } else if (Boolean(upload) === Boolean(assetUrl))
     return fail("Choose either an asset link or one file.");
-  const existing = () =>
+
+  const existing = (requestId: string) =>
     db().submission.findFirst({
-      where: { requestId: fields.requestId, submitterId: user.id },
+      where: { requestId, submitterId: user.id },
       select: { id: true },
     });
-  const prior = await existing();
-  if (prior) return Response.json(prior);
+  if ("requestId" in fields) {
+    const prior = await existing(fields.requestId);
+    if (prior) return Response.json(prior);
+  }
   let assetKey: string | null = null;
   if (upload) {
     if (!upload.size || upload.size > limit)
@@ -57,6 +79,23 @@ export async function POST(request: Request) {
     });
     if (error) return fail("Upload failed. Retry or use an HTTPS link.", 502);
   }
+  if ("submissionId" in fields) {
+    try {
+      const saved = await resubmit(
+        db(),
+        user.id,
+        { ...fields, copyText, assetUrl, targetUrl },
+        assetKey,
+      );
+      return saved ? Response.json(saved, { status: 201 }) : stale();
+    } catch {
+      return fail(
+        "Revision could not be saved. Retry or return to the campaign to check the latest version.",
+        503,
+      );
+    }
+  }
+
   const flags = checkCopy(fields.productLine, copyText);
   try {
     const saved = await db().$transaction(async (tx) => {
@@ -93,7 +132,7 @@ export async function POST(request: Request) {
     });
     return Response.json(saved, { status: 201 });
   } catch {
-    const duplicate = await existing();
+    const duplicate = await existing(fields.requestId);
     return duplicate
       ? Response.json(duplicate)
       : fail("Could not save. Your inputs are still here. Please retry.", 503);

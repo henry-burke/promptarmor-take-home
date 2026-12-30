@@ -62,3 +62,18 @@ test("reject unsafe URLs, blank fields, past dates and invalid files", () => {
   expect(fileType(Buffer.from("html"))).toBeUndefined();
   expect(fileType(Buffer.from("%PDF-1.5"))).toBe("application/pdf");
 });
+
+import { duration, mondayUTC } from "../server/metrics";
+test("calendar weeks begin at midnight Monday UTC", () => {
+  expect(mondayUTC(new Date("2026-12-27T23:59:59Z")).toISOString()).toBe(
+    "2026-12-21T00:00:00.000Z",
+  );
+  expect(mondayUTC(new Date("2026-12-28T00:00:00Z")).toISOString()).toBe(
+    "2026-12-28T00:00:00.000Z",
+  );
+});
+test("turnaround distinguishes short decisions and no data", () => {
+  expect(duration(null)).toBe("—");
+  expect(duration(15000)).toBe("<1 min");
+  expect(duration(3660000)).toBe("1h 1m");
+});

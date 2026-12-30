@@ -32,3 +32,50 @@ export function Badge({ status }: { status: string }) {
     </span>
   );
 }
+
+import type { Status } from "@prisma/client";
+import { urgency } from "@/lib/review/queue";
+import { Clock3, AlarmClock, AlertTriangle } from "lucide-react";
+export function LaunchBadge({
+  status,
+  launch,
+  now = new Date(),
+}: {
+  status: Status;
+  launch: Date;
+  now?: Date;
+}) {
+  const priority = urgency(status, launch, now);
+  if (!priority) return null;
+  const [Icon, style, description] = (
+    {
+      Overdue: [
+        AlertTriangle,
+        "bg-rose-100 text-rose-900",
+        "Launch time has passed",
+      ],
+      Urgent: [
+        AlarmClock,
+        "bg-orange-100 text-orange-900",
+        "Launch in under 48 hours",
+      ],
+      Routine: [
+        Clock3,
+        "bg-slate-100 text-slate-700",
+        "Launch in at least 48 hours",
+      ],
+    } as const
+  )[priority];
+  return (
+    <span
+      title={description}
+      className={
+        "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold " +
+        style
+      }
+    >
+      <Icon size={13} />
+      {priority}
+    </span>
+  );
+}

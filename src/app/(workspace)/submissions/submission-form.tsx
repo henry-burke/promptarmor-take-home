@@ -4,23 +4,39 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { channels, products, limit } from "@/lib/review/intake";
 import { ScanText, ArrowRight } from "lucide-react";
-export function SubmissionForm() {
+type Previous = {
+  id: string;
+  submissionId: string;
+  versionNumber: number;
+  copyText: string;
+  assetUrl: string | null;
+  targetUrl: string | null;
+};
+export function SubmissionForm({ previous }: { previous?: Previous }) {
   const router = useRouter();
-  const [mode, setMode] = useState("link"),
+  const [mode, setMode] = useState(
+      previous && !previous.assetUrl ? "keep" : "link",
+    ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [requestId] = useState(() => crypto.randomUUID());
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const time = new Date(String(data.get("launchDate")));
-    if (!(time.getTime() > Date.now()))
-      return setError("Choose a future launch time.");
+    if (previous) {
+      data.set("submissionId", previous.submissionId);
+      data.set("previousVersionId", previous.id);
+    } else {
+      const time = new Date(String(data.get("launchDate")));
+      if (!(time.getTime() > Date.now()))
+        return setError("Choose a future launch time.");
+      data.set("launchDate", time.toISOString());
+      data.set("requestId", requestId);
+    }
     const asset = data.get("asset");
     if (asset instanceof File && asset.size > limit)
       return setError("Choose a file up to 5 MB.");
-    data.set("launchDate", time.toISOString());
-    data.set("requestId", requestId);
+
     setBusy(true);
     setError("");
     try {
@@ -30,6 +46,11 @@ export function SubmissionForm() {
       });
       if (response.redirected) {
         router.push("/login");
+        return;
+      }
+      if (response.status === 413) {
+        setError("File too large. Choose a smaller file or use an HTTPS link.");
+        setBusy(false);
         return;
       }
       const result = await response.json();
@@ -45,47 +66,50 @@ export function SubmissionForm() {
   }
   return (
     <form className="max-w-4xl space-y-6" onSubmit={submit}>
-      <section className="panel p-6 grid sm:grid-cols-2 gap-5">
-        <h2 className="sm:col-span-2 text-lg font-semibold">
-          Campaign details
-        </h2>
-        <label>
-          Campaign title
-          <input
-            name="title"
-            placeholder="Spring rewards campaign"
-            required
-            maxLength={140}
-          />
-        </label>
-        <label>
-          Target launch · local time
-          <input type="datetime-local" name="launchDate" required />
-        </label>
-        <label>
-          Product line
-          <select name="productLine" defaultValue="" required>
-            <option value="" disabled>
-              Select product
-            </option>
-            {options(products)}
-          </select>
-        </label>
-        <label>
-          Channel
-          <select name="channel" defaultValue="" required>
-            <option value="" disabled>
-              Select channel
-            </option>
-            {options(channels)}
-          </select>
-        </label>
-      </section>
+      {!previous && (
+        <section className="panel p-6 grid sm:grid-cols-2 gap-5">
+          <h2 className="sm:col-span-2 text-lg font-semibold">
+            Campaign details
+          </h2>
+          <label>
+            Campaign title
+            <input
+              name="title"
+              placeholder="Spring rewards campaign"
+              required
+              maxLength={140}
+            />
+          </label>
+          <label>
+            Target launch · local time
+            <input type="datetime-local" name="launchDate" required />
+          </label>
+          <label>
+            Product line
+            <select name="productLine" defaultValue="" required>
+              <option value="" disabled>
+                Select product
+              </option>
+              {options(products)}
+            </select>
+          </label>
+          <label>
+            Channel
+            <select name="channel" defaultValue="" required>
+              <option value="" disabled>
+                Select channel
+              </option>
+              {options(channels)}
+            </select>
+          </label>
+        </section>
+      )}
       <section className="panel p-6 space-y-5">
         <label>
           Campaign copy
           <textarea
             name="copyText"
+            defaultValue={previous?.copyText}
             required
             rows={6}
             maxLength={20000}
@@ -99,8 +123,11 @@ export function SubmissionForm() {
         </p>
         <fieldset>
           <legend className="text-sm font-semibold mb-2">Creative asset</legend>
-          <div className="flex gap-5 mb-3">
-            {["link", "upload"].map((v) => (
+          <div className="flex flex-wrap gap-5 mb-3">
+            {(previous && !previous.assetUrl
+              ? ["keep", "link", "upload"]
+              : ["link", "upload"]
+            ).map((v) => (
               <label key={v}>
                 <input
                   type="radio"
@@ -109,16 +136,21 @@ export function SubmissionForm() {
                   onChange={() => setMode(v)}
                   name="source"
                 />{" "}
-                {v === "link" ? "HTTPS link" : "Upload file"}
+                {v === "keep"
+                  ? "Keep current upload"
+                  : v === "link"
+                    ? "HTTPS link"
+                    : "Upload file"}
               </label>
             ))}
           </div>
-          {mode === "link" ? (
+          {mode === "keep" ? null : mode === "link" ? (
             <input
               required
               aria-label="Asset URL"
               type="url"
               name="assetUrl"
+              defaultValue={previous?.assetUrl ?? ""}
               placeholder="https://…"
             />
           ) : (
@@ -135,7 +167,12 @@ export function SubmissionForm() {
         </fieldset>
         <label>
           Destination URL (optional)
-          <input type="url" name="targetUrl" placeholder="https://…" />
+          <input
+            type="url"
+            name="targetUrl"
+            defaultValue={previous?.targetUrl ?? ""}
+            placeholder="https://…"
+          />
         </label>
       </section>
       {error && (
@@ -144,9 +181,17 @@ export function SubmissionForm() {
         </p>
       )}
       <div className="flex gap-6 justify-end items-center">
-        <Link href="/queue">Cancel</Link>
+        <Link
+          href={previous ? "/submissions/" + previous.submissionId : "/queue"}
+        >
+          Cancel
+        </Link>
         <button disabled={busy} className="primary">
-          {busy ? "Submitting…" : "Submit for review"}
+          {busy
+            ? "Submitting…"
+            : previous
+              ? "Resubmit v" + (previous.versionNumber + 1)
+              : "Submit for review"}
           <ArrowRight size={17} />
         </button>
       </div>
