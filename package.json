@@ -42,6 +42,7 @@
     "db:local": "node scripts/local-db.mjs",
     "db:setup": "prisma generate && prisma migrate deploy && prisma db seed",
     "db:seed": "prisma db seed",
-    "db:check": "node scripts/check-db.mjs"
+    "db:check": "node scripts/check-db.mjs",
+    "test": "vitest run"
   }
 }

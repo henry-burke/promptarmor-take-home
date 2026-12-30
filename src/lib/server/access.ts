@@ -56,11 +56,17 @@ async function scope() {
   const user = await requireUser();
   return user.role === "REVIEWER" ? {} : { submitterId: user.id };
 }
-export async function listVisibleSubmissions() {
+export async function listVisibleSubmissions(
+  where: import("@prisma/client").Prisma.SubmissionWhereInput,
+) {
   return db().submission.findMany({
-    where: await scope(),
-    include: { submitter: true, assignee: true },
-    orderBy: { launchDate: "asc" },
+    where: { AND: [await scope(), where] },
+    include: {
+      submitter: true,
+      assignee: true,
+      currentVersion: { select: { precheckFlags: true } },
+    },
+    orderBy: [{ launchDate: "asc" }, { id: "asc" }],
   });
 }
 export async function getVisibleSubmission(id: string) {

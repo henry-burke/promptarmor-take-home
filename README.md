@@ -6,7 +6,7 @@ A compliance review workspace built with Next.js, Supabase Auth and Prisma. See 
 
 Start with Node.js 24 and pnpm 11. Run `pnpm install --frozen-lockfile`, `pnpm exec prisma generate` and `pnpm dev` after configuring the environment below. Open [the login page](http://localhost:3000/login).
 
-- **Affiliate Marketer** sees Maya Chen's three submissions, including the Spring Rewards feedback. New submission is a protected placeholder for the next milestone.
+- **Affiliate Marketer** can submit campaigns and see Maya Chen’s records, including the Spring Rewards feedback.
 - **Compliance Reviewer** sees the full queue, including Sam Rivera's Summer travel card. Claiming an unassigned pending submission changes its status and writes an audit event in one transaction.
 - Sign out to switch roles. Sign-out ends only the current session. Both demo accounts are shared. Use synthetic data in an isolated project.
 
@@ -24,4 +24,12 @@ Keep all credentials out of Git. See [.env.example](.env.example) for variable n
 
 Run `pnpm lint`, `pnpm typecheck`, and `pnpm build`. Start the production server with `pnpm start -H 127.0.0.1 -p 3124` and run `node scripts/check-auth.mjs` against the fresh hosted fixtures before claiming Summer travel card. This checks separate cookie sessions, direct URL access, a denied reviewer action, and logout.
 
-The server verifies the Supabase user and reads the role from Postgres. Submitters' queries include their user ID. Reviewer actions check the role independently. The runtime database role can append history but cannot edit or delete it. Demo flags and asset links are provisional.
+The server verifies the Supabase user and reads the role from Postgres. Submitters' queries include their user ID. Reviewer actions check the role independently. The runtime database role can append history but cannot edit or delete it. Older seeded records retain their original fixture flags and links.
+
+## Submission workflow
+
+Select New submission, enter a future launch in your browser’s local time and provide either an HTTPS creative link or a PNG, JPEG or PDF up to 5 MiB. The server checks the declared type and file signature. The private Supabase bucket uses per-owner paths and reviewer read access. Signed links last five minutes. The upload precedes the database transaction, so a failed write can leave an unreferenced object. Local Postgres alone cannot serve uploads.
+
+Only pasted copy is scanned. ClearPath’s illustrative rules flag risky phrases, missing APR and approval language for loans and cards, and missing NMLS identifiers for mortgage copy. Findings are stored on v1 and require human review. The reviewer queue opens with pending and in-review items. Choose All statuses for historical records. Due within 48h excludes past launches and closed records. Queue dates are UTC.
+
+Run `pnpm test` for rule, validation and timing tests. With the local production server on port 3124, `node scripts/check-intake.mjs` exercises both roles, duplicate protection, filtering and private downloads. Each run adds two demo campaigns and a tiny PNG. Use only in an isolated demo environment.

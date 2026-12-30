@@ -1,3 +1,4 @@
+import { checkCopy, rulesetId } from "../src/lib/review/rules";
 import "dotenv/config";
 import { PrismaClient, type ProductLine, type Channel } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -118,20 +119,8 @@ async function seed() {
           versionNumber: 1,
           copyText,
           assetUrl: "https://example.com/",
-          rulesetId: "fixture-v1",
-          precheckFlags: warning
-            ? [
-                {
-                  id: warning,
-                  severity: "warning",
-                  message:
-                    reason ||
-                    (warning === "missing-apr"
-                      ? "Include the APR."
-                      : "Add the NMLS identifier."),
-                },
-              ]
-            : [],
+          rulesetId,
+          precheckFlags: checkCopy(fields.productLine, copyText),
           createdAt: at(0),
         },
       });

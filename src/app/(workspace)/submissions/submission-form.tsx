@@ -1,0 +1,162 @@
+"use client";
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { channels, products, limit } from "@/lib/review/intake";
+import { ScanText, ArrowRight } from "lucide-react";
+export function SubmissionForm() {
+  const router = useRouter();
+  const [mode, setMode] = useState("link"),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const [requestId] = useState(() => crypto.randomUUID());
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const time = new Date(String(data.get("launchDate")));
+    if (!(time.getTime() > Date.now()))
+      return setError("Choose a future launch time.");
+    const asset = data.get("asset");
+    if (asset instanceof File && asset.size > limit)
+      return setError("Choose a file up to 5 MB.");
+    data.set("launchDate", time.toISOString());
+    data.set("requestId", requestId);
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/submissions", {
+        method: "POST",
+        body: data,
+      });
+      if (response.redirected) {
+        router.push("/login");
+        return;
+      }
+      const result = await response.json();
+      if (response.ok) {
+        window.location.replace("/submissions/" + result.id);
+        return;
+      }
+      setError(result.error);
+    } catch {
+      setError("Could not submit. Check your connection and retry.");
+    }
+    setBusy(false);
+  }
+  return (
+    <form className="max-w-4xl space-y-6" onSubmit={submit}>
+      <section className="panel p-6 grid sm:grid-cols-2 gap-5">
+        <h2 className="sm:col-span-2 text-lg font-semibold">
+          Campaign details
+        </h2>
+        <label>
+          Campaign title
+          <input
+            name="title"
+            placeholder="Spring rewards campaign"
+            required
+            maxLength={140}
+          />
+        </label>
+        <label>
+          Target launch · local time
+          <input type="datetime-local" name="launchDate" required />
+        </label>
+        <label>
+          Product line
+          <select name="productLine" defaultValue="" required>
+            <option value="" disabled>
+              Select product
+            </option>
+            {options(products)}
+          </select>
+        </label>
+        <label>
+          Channel
+          <select name="channel" defaultValue="" required>
+            <option value="" disabled>
+              Select channel
+            </option>
+            {options(channels)}
+          </select>
+        </label>
+      </section>
+      <section className="panel p-6 space-y-5">
+        <label>
+          Campaign copy
+          <textarea
+            name="copyText"
+            required
+            rows={6}
+            maxLength={20000}
+            placeholder="Paste the full copy, including disclosures…"
+          />
+        </label>
+        <p className="flex items-start gap-2 text-sm text-teal-800">
+          <ScanText size={18} className="shrink-0" />
+          Only pasted copy is scanned for risky claims and missing disclosures.
+          Reviewers check files and links manually.
+        </p>
+        <fieldset>
+          <legend className="text-sm font-semibold mb-2">Creative asset</legend>
+          <div className="flex gap-5 mb-3">
+            {["link", "upload"].map((v) => (
+              <label key={v}>
+                <input
+                  type="radio"
+                  value={v}
+                  checked={mode === v}
+                  onChange={() => setMode(v)}
+                  name="source"
+                />{" "}
+                {v === "link" ? "HTTPS link" : "Upload file"}
+              </label>
+            ))}
+          </div>
+          {mode === "link" ? (
+            <input
+              required
+              aria-label="Asset URL"
+              type="url"
+              name="assetUrl"
+              placeholder="https://…"
+            />
+          ) : (
+            <label>
+              PNG, JPEG or PDF · up to 5 MB
+              <input
+                name="asset"
+                required
+                type="file"
+                accept="image/png,image/jpeg,application/pdf"
+              />
+            </label>
+          )}
+        </fieldset>
+        <label>
+          Destination URL (optional)
+          <input type="url" name="targetUrl" placeholder="https://…" />
+        </label>
+      </section>
+      {error && (
+        <p role="alert" className="text-red-800 bg-red-50 p-4 rounded-lg">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-6 justify-end items-center">
+        <Link href="/queue">Cancel</Link>
+        <button disabled={busy} className="primary">
+          {busy ? "Submitting…" : "Submit for review"}
+          <ArrowRight size={17} />
+        </button>
+      </div>
+    </form>
+  );
+}
+function options(values: Record<string, string>) {
+  return Object.entries(values).map(([key, name]) => (
+    <option key={key} value={key}>
+      {name}
+    </option>
+  ));
+}
