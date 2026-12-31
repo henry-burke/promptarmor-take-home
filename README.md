@@ -1,6 +1,6 @@
 # ClearPath Financial · Campaign review
 
-**[Open the live demo](https://promptarmor-take-home.vercel.app/login)** · [Run locally](#run-locally) · [Architecture](#architecture) · [Roadmap](#roadmap)
+**[Open the live demo](https://promptarmor-take-home.vercel.app/login)** · [Run locally](#run-locally) · [Architecture](#architecture) · [Security](SECURITY.md) · [Roadmap](#roadmap)
 
 ClearPath helps compliance reviewers decide which financial campaigns need attention and keep a record of exactly what they approved. A marketer can revise one claim without losing the original copy, the reviewer’s comment or the reason for the change.
 
@@ -100,6 +100,14 @@ The [Prisma schema](prisma/schema.prisma) separates a campaign’s working state
 The runtime database role can append history but cannot update or delete versions, comments or audit entries. Database administrators retain privileged access. The timeline identifies the shared demo account. It cannot distinguish individual visitors.
 
 **Asset handling.** For the demo, `https://example.com/` and `https://example.com/revised` render a synthetic email, partner landing page, display ad or sponsored post using the selected version’s exact copy. Artwork and calls to action are illustrative. The app never loads the placeholder URL. Uploaded PNGs and JPEGs have expandable previews that use the same private signed link as the original. PDFs and external creatives open separately. A linked asset records a URL whose contents can change. PNG, JPEG and PDF uploads up to 5 MiB use private object paths and five-minute signed links. Files over 4 MiB upload directly to Storage to stay within Vercel request limits. The server verifies the owner’s path, file signature and size. A failed database write can leave an unreferenced object.
+
+## Continuous integration
+
+[![CI](https://github.com/henry-burke/promptarmor-take-home/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/henry-burke/promptarmor-take-home/actions/workflows/ci.yml)
+
+[GitHub Actions](.github/workflows/ci.yml) checks pull requests and pushes to `main`. It installs the frozen lockfile, generates Prisma Client, checks TypeScript and ESLint, runs unit tests and builds Next.js. A temporary PostgreSQL service exercises migrations, seeding, runtime permissions, concurrent reviews and transaction rollback. The local commands below reproduce those checks.
+
+Deployment and hosted Auth and Storage tests run separately. See [security boundaries and reporting](SECURITY.md) for the shared demo’s limitations.
 
 ## Run locally
 
