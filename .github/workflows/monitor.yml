@@ -5,9 +5,10 @@ on:
     - cron: '7,22,37,52 * * * *'
 permissions:
   contents: read
+concurrency: production-monitor
 jobs:
   probe:
-    if: vars.MONITOR_ORIGIN != ''
+    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && github.repository == 'henry-burke/promptarmor-take-home'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -18,3 +19,27 @@ jobs:
         env:
           MONITOR_ORIGIN: ${{ vars.MONITOR_ORIGIN }}
           MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}
+
+      - name: Verify demo sign-in, role access and sign-out
+        if: ${{ !cancelled() }}
+        run: node scripts/check-demo.mjs
+        env:
+          TEST_ORIGIN: ${{ vars.MONITOR_ORIGIN }}
+  notify:
+    needs: probe
+    if: always() && (needs.probe.result == 'failure' || needs.probe.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -B scripts/test_scanner_alerts.py
+      - run: python3 -B scripts/scanner_alerts.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_RESULT: ${{ needs.probe.result }}
+          MONITOR_DEMO: 'true'

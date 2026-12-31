@@ -1,9 +1,10 @@
 "use server";
 import { digest } from "@/lib/server/scanner";
 import { synthetic } from "@/lib/review/intake";
+import { demoLogin } from "@/lib/server/demo-login";
 import { throttleLogin } from "@/lib/server/sign-in";
 import { allowed, demoOrg } from "@/lib/server/limits";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { db, requireUser } from "@/lib/server/access";
@@ -25,14 +26,18 @@ export async function login(form: FormData) {
     password = process.env["DEMO_" + role + "_PASSWORD"];
   if (!email || !password) redirect("/login?error=config");
   const client = createClient(await cookies());
-  const { data, error } = await client.auth.signInWithPassword({
-    email,
-    password,
-  });
-  if (error || !data.user) redirect("/login?error=login");
+  const requestId =
+    (await headers())
+      .get("x-vercel-id")
+      ?.match(/^[a-zA-Z0-9:_-]{1,120}$/)?.[0] ?? crypto.randomUUID();
+  const result = await demoLogin(
+    () => client.auth.signInWithPassword({ email, password }),
+    requestId,
+  );
+  if ("failure" in result) redirect("/login?error=" + result.failure);
   if (
     !(await db().user.findFirst({
-      where: { id: data.user.id, role, active: true, organizationId: demoOrg },
+      where: { id: result.id, role, active: true, organizationId: demoOrg },
     }))
   ) {
     await client.auth.signOut({ scope: "local" });

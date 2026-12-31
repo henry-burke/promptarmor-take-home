@@ -26,7 +26,9 @@ export default async function Login({
             <p role="alert" className="text-red-800 mb-4">
               {error === "limit"
                 ? "Too many attempts. Wait one minute."
-                : "Unable to access this workspace. Please try again."}
+                : error === "temporary"
+                  ? "Sign-in is temporarily unavailable. Please try again shortly."
+                  : "Unable to access this workspace. Please try again."}
             </p>
           )}
           {process.env.DEMO_ENABLED === "true" ? (

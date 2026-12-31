@@ -1,5 +1,5 @@
 import unittest
-from scanner_alerts import CHECK, DEPLOY, SUCCESS, changes
+from scanner_alerts import DEMO, CHECK, DEPLOY, SUCCESS, changes
 
 
 def issue(title, state="open"):
@@ -8,6 +8,13 @@ def issue(title, state="open"):
 
 
 class Alerts(unittest.TestCase):
+    def test_demo_monitor(self):
+        self.assertEqual(list(changes([], "failure", False, False, True)), [("create", DEMO)])
+        self.assertEqual(list(changes([issue(DEMO)], "failure", False, False, True)), [])
+        self.assertEqual(list(changes([issue(DEMO)], "success", False, False, True)), [("close", 7)])
+        self.assertEqual(list(changes([issue(DEPLOY)], "success", False, False, True)), [])
+        self.assertEqual(list(changes([issue(DEMO)], "success", False, False)), [])
+
     def test_waiting(self):
         self.assertEqual(list(changes([], "success", False, False)), [])
         self.assertEqual(list(changes([issue(DEPLOY)], "success", False, False)), [])

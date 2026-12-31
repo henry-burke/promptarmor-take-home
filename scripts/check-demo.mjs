@@ -1,18 +1,45 @@
 import { browser, form } from "./session.mjs";
 import assert from "node:assert/strict";
-for (const role of ["SUBMITTER", "REVIEWER"]) {
+
+async function check(role) {
   const client = browser();
   const data = form((await client("/login")).html, role);
   data.set("role", role);
   assert.equal((await client("/login", data)).location, "/queue");
   const queue = await client("/queue");
-  assert.equal(queue.status, 200);
-  const intake = await client("/submissions/new");
-  assert.equal(intake.html.includes("Campaign intake"), role === "SUBMITTER");
-  assert.equal(
-    (await client("/queue", form(queue.html, "Sign out"))).location,
-    "/login",
-  );
-  assert.equal((await client("/queue")).location, "/login");
+  try {
+    assert.equal(queue.status, 200);
+    assert.ok(
+      queue.html.includes(
+        role === "SUBMITTER" ? "My submissions" : "Review queue",
+      ),
+    );
+    const intake = await client("/submissions/new");
+    if (role === "SUBMITTER") {
+      assert.equal(intake.status, 200);
+      assert.ok(intake.html.includes("Campaign intake"));
+    } else {
+      assert.ok(
+        intake.status === 404 ||
+          (intake.status === 200 &&
+            intake.html.includes("NEXT_HTTP_ERROR_FALLBACK;404")),
+      );
+      assert.ok(!intake.html.includes("Campaign intake"));
+    }
+  } finally {
+    assert.equal(
+      (await client("/queue", form(queue.html, "Sign out"))).location,
+      "/login",
+    );
+    assert.equal((await client("/queue")).location, "/login");
+  }
   console.log(role, "passed");
+}
+for (const role of ["SUBMITTER", "REVIEWER"]) {
+  try {
+    await check(role);
+  } catch (error) {
+    console.error(role, "demo check failed", error.name);
+    process.exitCode = 1;
+  }
 }

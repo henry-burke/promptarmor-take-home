@@ -39,7 +39,7 @@ export function Metrics({
   return (
     <section aria-label="Throughput" className="mb-6">
       <p className="mb-2 text-sm text-slate-600">
-        All campaigns · Updated every 30 seconds · Select a metric to view
+        All campaigns · Metrics cached for 30 seconds · Select a metric to view
         campaigns
       </p>
       <dl className="panel grid grid-cols-2 xl:grid-cols-4 gap-px bg-slate-200">

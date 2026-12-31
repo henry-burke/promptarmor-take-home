@@ -119,7 +119,7 @@ The runtime database role can append history but cannot update or delete version
 
 [GitHub Actions](.github/workflows/ci.yml) checks pull requests and pushes to `main`. It installs the frozen lockfile, generates Prisma Client, checks TypeScript and ESLint, runs unit tests and builds Next.js. A temporary PostgreSQL service exercises migrations, seeding, runtime permissions, concurrent reviews and transaction rollback. The local commands below reproduce those checks.
 
-Deployment and hosted Auth and Storage tests run separately. See [security boundaries and reporting](SECURITY.md) for the shared demo’s limitations.
+A [production monitor](.github/workflows/monitor.yml) checks database availability, both demo sign-ins, role access and logout every 15 minutes. Deployment and hosted Storage tests run separately. See [security boundaries and reporting](SECURITY.md) for the shared demo’s limitations.
 
 ## Run locally
 
