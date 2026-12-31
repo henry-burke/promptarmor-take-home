@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 
 async function check(role) {
   const client = browser();
-  const data = form((await client("/login")).html, role);
+  const page = await client("/login");
+  assert.equal(page.status, 200);
+  assert.ok(
+    !/organization sign-in|organization account|<input[^>]*type="(?:email|password)"/i.test(
+      page.html,
+    ),
+    "Unexpected organization login in demo mode",
+  );
+  const data = form(page.html, role);
   data.set("role", role);
   assert.equal((await client("/login", data)).location, "/queue");
   const queue = await client("/queue");

@@ -18,7 +18,7 @@ psql service=clearpath_owner -v org_id="$ORG_ID" -v org_name="Example organizati
   -v role=REVIEWER -f scripts/provision.sql
 ```
 
-Roles are SUBMITTER, REVIEWER and ADMIN. A profile belongs to one fixed organization. Use a distinct identity for a different workspace. Named users select **Organization sign-in**, enter their password and enroll their authenticator using the private setup key. Verify an incorrect code, correct code, expiry, sign-out and suspension in staging. Disable a departing user by setting their profile’s active flag to false and revoking their Auth sessions. Administrators can open a pending or in-review campaign, give a reason and reassign or release it. Recovery of a lost authenticator requires an identity-verified support process.
+Roles are SUBMITTER, REVIEWER and ADMIN. A profile belongs to one fixed organization. Use a distinct identity for a different workspace. Set `DEMO_ENABLED=false` to show the organization login form. The public demo shows only the two role buttons. Named users enter their email and password and enroll their authenticator using the private setup key. Verify an incorrect code, correct code, expiry, sign-out and suspension in staging. Disable a departing user by setting their profile’s active flag to false and revoking their Auth sessions. Administrators can open a pending or in-review campaign, give a reason and reassign or release it. Recovery of a lost authenticator requires an identity-verified support process.
 
 ## 3. Configure file review
 

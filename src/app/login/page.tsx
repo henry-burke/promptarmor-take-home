@@ -7,6 +7,7 @@ export default async function Login({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  const demo = process.env.DEMO_ENABLED === "true";
   const { error } = await searchParams;
   return (
     <main className="min-h-screen grid place-items-center bg-[#0b2931] px-5 text-white">
@@ -18,8 +19,8 @@ export default async function Login({
             Compliance workspace
           </h1>
           <p className="mt-2 mb-7 text-slate-600">
-            {process.env.DEMO_ENABLED === "true"
-              ? "Sign in with your organization account or try a demo role."
+            {demo
+              ? "Choose a demo role to explore the workspace."
               : "Sign in with your organization account."}
           </p>
           {error && (
@@ -31,7 +32,7 @@ export default async function Login({
                   : "Unable to access this workspace. Please try again."}
             </p>
           )}
-          {process.env.DEMO_ENABLED === "true" ? (
+          {demo ? (
             <form action={login} className="grid gap-3">
               {[
                 {
@@ -65,15 +66,6 @@ export default async function Login({
               ))}
             </form>
           ) : (
-            <p>Demo sign-in is disabled.</p>
-          )}
-          <details
-            open={process.env.DEMO_ENABLED !== "true"}
-            className="mt-5 border-t border-slate-200 pt-4"
-          >
-            <summary className="cursor-pointer font-semibold text-teal-800">
-              Organization sign-in
-            </summary>
             <form action={personalLogin} className="mt-4 space-y-4">
               <label>
                 Email
@@ -95,10 +87,10 @@ export default async function Login({
               </label>
               <button className="primary">Continue</button>
             </form>
-          </details>
+          )}
         </section>
         <p className="text-sm text-slate-300">
-          {process.env.DEMO_ENABLED === "true"
+          {demo
             ? "Shared demo accounts · Use fictional campaign data only"
             : "Access is by invitation only."}
         </p>
