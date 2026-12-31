@@ -117,13 +117,13 @@ The runtime database role can append history but cannot update or delete version
 
 [![CI](https://github.com/henry-burke/promptarmor-take-home/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/henry-burke/promptarmor-take-home/actions/workflows/ci.yml)
 
-[GitHub Actions](.github/workflows/ci.yml) checks pull requests and pushes to `main`. It installs the frozen lockfile, generates Prisma Client, checks TypeScript and ESLint, runs unit tests and builds Next.js. A temporary PostgreSQL service exercises migrations, seeding, runtime permissions, concurrent reviews and transaction rollback. The local commands below reproduce those checks.
+[GitHub Actions](.github/workflows/ci.yml) checks pull requests and pushes to `main`. It installs the frozen lockfile, generates Prisma Client, checks TypeScript and ESLint, runs unit tests and builds Next.js. A temporary PostgreSQL service exercises migrations, seeding, runtime permissions, concurrent reviews and transaction rollback. See [Regression checks](docs/operations.md#5-regression-checks) for additional local tests.
 
 A [production monitor](.github/workflows/monitor.yml) checks database availability, both demo sign-ins, role access and logout every 15 minutes. Deployment and hosted Storage tests run separately. See [security boundaries and reporting](SECURITY.md) for the shared demo’s limitations.
 
 ## Run locally
 
-Use Node.js 24 and pnpm 11.25.0. The [live demo](https://promptarmor-take-home.vercel.app/login) is the fastest way to explore the UI. The local database path below exercises the persistence and review logic without Supabase credentials.
+Use Node.js 24 and pnpm 11.25.0. The steps below test the database and review workflow without Supabase credentials. For browser access, follow the authenticated setup below.
 
 ```sh
 git clone https://github.com/henry-burke/promptarmor-take-home.git
@@ -161,7 +161,7 @@ Use an isolated project with synthetic data. Refer to [.env.example](.env.exampl
 | `.env.supabase` | `DIRECT_URL` for the migration owner and `DATABASE_URL` for the restricted login. Use the session pooler on port 5432 for setup. |
 | `.env.local` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, restricted `DATABASE_URL` and `DEMO_ENABLED=true`. Set `DEMO_SUBMITTER_ID`, `DEMO_SUBMITTER_EMAIL`, `DEMO_SUBMITTER_PASSWORD` and the corresponding three `DEMO_REVIEWER_*` values from Auth. |
 
-Run the migration and seed explicitly. The Auth UUIDs become the application profile IDs. Next.js loads `.env.local` ahead of `.env`.
+Run the migrations and seed explicitly. The Auth UUIDs become the application profile IDs. Next.js loads `.env.local` ahead of `.env`.
 
 ```sh
 export NODE_EXTRA_CA_CERTS="$PWD/.local/supabase.crt"
@@ -171,7 +171,7 @@ node --env-file=.env.local scripts/check-db.mjs
 pnpm dev
 ```
 
-Open [localhost:3000/login](http://localhost:3000/login). For an existing fixture-only database, [the one-time linking script](scripts/link-demo.mjs) is specific to the original demo profiles and writes directly to the Auth schema. Skip it on fresh or already linked projects.
+Open [localhost:3000/login](http://localhost:3000/login) and choose either demo role to verify sign-in.
 
 </details>
 
@@ -179,6 +179,8 @@ Open [localhost:3000/login](http://localhost:3000/login). For an existing fixtur
 <summary><strong>Deploy and verify on Vercel</strong></summary>
 
 Choose the Next.js preset and Node 24. Set the two public Supabase values, restricted `DATABASE_URL` using the transaction pooler on port 6543, `SUPABASE_DB_CA` with the PEM contents, `DEMO_ENABLED=true` and both demo email/password pairs. Keep `DIRECT_URL` and provisioning IDs off Vercel. Run migrations and seeding separately. The build generates Prisma Client and compiles Next.js.
+
+To check both roles without changing campaign data, run `TEST_ORIGIN=https://promptarmor-take-home.vercel.app node scripts/check-demo.mjs`.
 
 Use a separate QA project and database for write tests. The auth check expects **Summer travel card** to remain unclaimed. The intake test writes two campaigns and a PNG and refuses to run against the public demo URL.
 
@@ -201,7 +203,7 @@ QA_ORIGIN=http://127.0.0.1:3130 pnpm test:lifecycle
 
 The test uses separate browser sessions for both roles and checks intake, queue filters, an anchored comment, a change request, resubmission, comparison, approval and the audit record. It runs separately from CI because it uses Supabase Auth.
 
-For local smoke tests, omit `TEST_ORIGIN` and start the configured production build with `pnpm start -H 127.0.0.1 -p 3124`.
+For the same checks against a local QA build, omit `TEST_ORIGIN` and start the server on port 3124.
 
 </details>
 
@@ -211,5 +213,3 @@ For local smoke tests, omit `TEST_ORIGIN` and start the configured production bu
 2. **Compare creative assets.** Highlight changes in snapshot text and layout.
 3. **Catch stalled campaigns.** Add optional email delivery and escalation beyond the in-app activity feed. Measure time to first review separately from revision waits.
 4. **Extend coverage to creative files.** Extract text from images and PDFs, show its source alongside each finding and evaluate false positives against reviewer-labelled examples before enabling new rules.
-
-[Original 24-hour project plan](PROJECT_PLAN.md)
