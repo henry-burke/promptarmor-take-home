@@ -153,6 +153,9 @@ def main():
             if not choices or env.get("LAUNCH") != "enabled":
                 print("Preflight passed. No instance requested.")
                 return
+            if env.get("GITHUB_OUTPUT"):
+                with open(env["GITHUB_OUTPUT"], "a") as out:
+                    print("provisioning=true", file=out)
             stage = "launching one scanner"
             check_limits(limits, config["tenancy"])
             require(not page(compute.list_instances, c).data, "Concurrent launch")
@@ -165,6 +168,9 @@ def main():
                     return
                 raise
         else:
+            if env.get("GITHUB_OUTPUT"):
+                with open(env["GITHUB_OUTPUT"], "a") as out:
+                    print("provisioning=true", file=out)
             require(len(hosts) == 1, "Unexpected instance count")
             host = hosts[0]
         require(host.display_name == name and host.shape == shape and host.shape_config.ocpus == 1

@@ -85,3 +85,14 @@ A registered outage blocks uploads. Schedule controlled certificate rotation
 before the two-year expiry. A different certificate or IP requires owner
 intervention. Set the explicit SCANNER_URL, SCANNER_CA and SCANNER_TOKEN
 together on Vercel and redeploy to override automatic discovery for recovery.
+
+### ClamAV notifications
+
+The scanner workflow assigns a public GitHub issue to the repository owner
+after the first successful live scan and demo role checks. It opens at most
+one active issue per failure category (preflight or deployment). A healthy
+capacity check resolves a preflight incident. Deployment incidents require
+successful scanner and demo verification to close. Ordinary capacity shortages
+are silent. The separate notification job uses the built-in GitHub token
+with issue write access and receives no Oracle or scanner secrets. Alerts
+require a running workflow, enabled Issues and GitHub notification delivery.
