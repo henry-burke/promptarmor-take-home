@@ -14,9 +14,14 @@ function scan(bytes) {
     let result = "";
     socket.on("data", (data) => {
       result += data.toString();
-      if (result.includes("\0")) socket.end();
+      if (result.length > 4096)
+        return socket.destroy(Error("Invalid scanner response"));
+      if (result.includes("\0")) {
+        resolve(result.split("\0")[0]);
+        socket.destroy();
+      }
     });
-    socket.on("close", () => resolve(result.split("\0")[0]));
+    socket.on("close", () => reject(Error("Incomplete scanner response")));
     socket.write("zINSTREAM\0");
     const length = Buffer.alloc(4);
     length.writeUInt32BE(bytes.length);
