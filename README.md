@@ -6,7 +6,7 @@ ClearPath helps compliance reviewers decide which financial campaigns need atten
 
 Choose **Affiliate Marketer** to submit a campaign or **Compliance Reviewer** to work the queue. No credentials are required. Use separate browser profiles to keep both roles open, or sign out to switch. Everyone shares these demo accounts, so use fictional data only.
 
-**Short on time?** Sign in first, then open the completed [Spring Rewards review](https://promptarmor-take-home.vercel.app/submissions/8ebf975f-748b-4115-bd83-a617d9cfdaf7). Compare v1 with v2 and expand the final **Decision record**.
+**Short on time?** Sign in first, then open the completed [Spring Rewards review](https://promptarmor-take-home.vercel.app/submissions/8ebf975f-748b-4115-bd83-a617d9cfdaf7). Select **Compare versions** to see the removed guarantee and resolved warning. Close the comparison and expand the final **Decision record**.
 
 ## Two-minute walkthrough
 
@@ -20,7 +20,7 @@ Choose **Affiliate Marketer** to submit a campaign or **Compliance Reviewer** to
 
    > Apply for Spring Rewards. 19.9% APR. Subject to credit approval.
 
-4. **Approve as the reviewer.** Choose **Resume review**, complete the fresh checklist for this fictional offer and select **Approve**. Return to **v1** to see the highlighted phrase and feedback. The timeline records the approval against **v2**.
+4. **Approve as the reviewer.** Use **Compare versions** to confirm the guarantee is gone and the APR stayed the same. Close the comparison, choose **Resume review**, complete the fresh checklist for this fictional offer and select **Approve**. Return to **v1** to see the highlighted phrase and feedback. The timeline records the approval against **v2**.
 
 ## Screenshots
 
@@ -31,6 +31,12 @@ Choose **Affiliate Marketer** to submit a campaign or **Compliance Reviewer** to
 **Review workspace.** The selected claim, comment, automated warning and checklist are visible together. The reviewer can request changes while approval remains disabled.
 
 ![Spring Rewards v1 with Guaranteed approval highlighted, an anchored comment and a partially completed credit card checklist](docs/screenshots/review.png)
+
+**Version comparison**
+
+![Version comparison showing the removed approval guarantee, its replacement and the resolved warning](docs/screenshots/comparison.png)
+
+Both roles can compare any two saved versions. The [comparison](src/lib/review/comparison.ts) matches saved findings by rule ID and warns when the ruleset changes. A resolved finding means that rule no longer fired. Large rewrites display both drafts highlighted in full. Creative links can point to changing content, so inspect the assets separately.
 
 <details>
 <summary><strong>Audit timeline</strong> · See the original change request and the final v2 checklist</summary>
@@ -165,7 +171,7 @@ For local smoke tests, omit `TEST_ORIGIN` and start the configured production bu
 ## Roadmap
 
 1. **Make decisions attributable to individuals.** Replace shared demo identities with named accounts and organization-scoped permissions. Add an independently retained audit export.
-2. **Reduce repeat review work.** Show a side-by-side revision diff, identify changed disclosures and preserve a snapshot of externally linked creatives.
+2. **Compare creative assets.** Preserve snapshots of externally linked creatives and highlight changes in their text and layout.
 3. **Catch stalled campaigns.** Notify owners when changes are requested and escalate unclaimed campaigns approaching launch. Measure time to first review separately from revision waits.
 4. **Extend coverage to creative files.** Extract text from images and PDFs, show its source alongside each finding and evaluate false positives against reviewer-labelled examples before enabling new rules.
 

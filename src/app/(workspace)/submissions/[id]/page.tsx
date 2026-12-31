@@ -1,3 +1,4 @@
+import { Comparison } from "./comparison";
 import { queueQuery, withQueue } from "@/lib/review/navigation";
 import { versionDecision } from "@/lib/review/history";
 import { cookies } from "next/headers";
@@ -78,6 +79,26 @@ export default async function Detail({
   }));
   const decision = versionDecision(version.events);
   const reason = decision?.reason;
+  // Identify matching creatives without exposing storage keys in the client payload.
+  const creatives = new Map<string | null, number>();
+  const drafts = [...item.versions].reverse().map((v) => {
+    const reference = v.assetKey ?? v.assetUrl;
+    if (!creatives.has(reference)) creatives.set(reference, creatives.size);
+    const outcome = versionDecision(v.events);
+    return {
+      number: v.versionNumber,
+      copy: v.copyText,
+      flags: (v.precheckFlags ?? []) as Flag[],
+      ruleset: v.rulesetId,
+      status:
+        v.id === item.currentVersionId
+          ? item.status
+          : (outcome?.to ?? "SUPERSEDED"),
+      reason: outcome?.reason,
+      creative: creatives.get(reference)!,
+      destination: v.targetUrl,
+    };
+  });
   const latest = item.versions.find((v) => v.id === item.currentVersionId);
   const historicalReviewer = version.events.find(
     (e) =>
@@ -106,6 +127,13 @@ export default async function Detail({
         )}
         {current && (
           <LaunchBadge status={item.status} launch={item.launchDate} />
+        )}
+        {drafts.length > 1 && (
+          <Comparison
+            key={version.id + ":" + drafts.length}
+            drafts={drafts}
+            selected={version.versionNumber}
+          />
         )}
         {current && !reviewer && item.status === "CHANGES_REQUESTED" && (
           <Link className="primary" href={withQueue(path + "/revise", queue)}>
