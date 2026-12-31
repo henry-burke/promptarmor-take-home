@@ -30,6 +30,7 @@ export async function demoLogin(
         attempt: n,
         status,
         category,
+        kind: error?.name?.match(/^Auth[A-Za-z]{1,50}$/)?.[0],
         code: error?.code?.match(/^[a-z_]{1,60}$/)?.[0],
       }),
     );

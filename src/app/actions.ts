@@ -25,15 +25,30 @@ export async function login(form: FormData) {
   const email = process.env["DEMO_" + role + "_EMAIL"],
     password = process.env["DEMO_" + role + "_PASSWORD"];
   if (!email || !password) redirect("/login?error=config");
-  const client = createClient(await cookies());
+  let providerStatus = 0;
+  const client = createClient(await cookies(), (status) => {
+    providerStatus = status;
+  });
   const requestId =
     (await headers())
       .get("x-vercel-id")
       ?.match(/^[a-zA-Z0-9:_-]{1,120}$/)?.[0] ?? crypto.randomUUID();
-  const result = await demoLogin(
-    () => client.auth.signInWithPassword({ email, password }),
-    requestId,
-  );
+  const result = await demoLogin(async () => {
+    providerStatus = 0;
+    const { data, error } = await client.auth.signInWithPassword({
+      email,
+      password,
+    });
+    // The SDK can discard the HTTP status on non-JSON error responses.
+    return {
+      data,
+      error: error && {
+        status: error.status || providerStatus,
+        name: error.name,
+        code: error.code,
+      },
+    };
+  }, requestId);
   if ("failure" in result) redirect("/login?error=" + result.failure);
   if (
     !(await db().user.findFirst({
