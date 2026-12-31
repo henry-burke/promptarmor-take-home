@@ -33,6 +33,7 @@ export async function throughput(db: PrismaClient, now: Date) {
  SELECT min(a."createdAt") AS at FROM audit_logs a
  WHERE a."submissionId"=s.id AND a."versionId"=v.id AND a.action='STATUS_CHANGED'
  AND s.status IN ('APPROVED','REJECTED') AND a.metadata->>'to'=s.status::text
- ) finish ON true`;
+ ) finish ON true
+ WHERE s."archivedAt" IS NULL`;
   return summary;
 }

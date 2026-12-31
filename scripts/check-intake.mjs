@@ -1,6 +1,14 @@
 // Opt-in smoke test. Creates two synthetic campaigns in the configured demo.
 import assert from "node:assert/strict";
 import { browser, form } from "./session.mjs";
+if (
+  process.env.TEST_ORIGIN &&
+  new URL(process.env.TEST_ORIGIN).hostname ===
+    "promptarmor-take-home.vercel.app"
+)
+  throw Error(
+    "Use a disposable QA environment. This test creates campaigns and uploads.",
+  );
 const owner = browser(),
   reviewer = browser();
 for (const [client, role] of [

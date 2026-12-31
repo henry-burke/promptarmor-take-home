@@ -1,3 +1,5 @@
+import { queueQuery, withQueue } from "@/lib/review/navigation";
+import { versionDecision } from "@/lib/review/history";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
@@ -5,7 +7,7 @@ import { checklist, type Flag } from "@/lib/review/rules";
 import { products, channels } from "@/lib/review/intake";
 import Link from "next/link";
 import { db, getVisibleSubmission, requireUser } from "@/lib/server/access";
-import { Badge, LaunchBadge } from "../../../ui";
+import { Badge, LaunchBadge, label } from "../../../ui";
 import { review } from "../../../actions";
 import { Discussion } from "./discussion";
 import { Decisions } from "./decisions";
@@ -24,11 +26,13 @@ export default async function Detail({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ version?: string; notice?: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const user = await requireUser(),
     item = await getVisibleSubmission((await params).id);
   const query = await searchParams;
+  const queue = queueQuery(query);
+  const path = "/submissions/" + item.id;
   const version = item.versions.find((v) =>
     query.version
       ? String(v.versionNumber) === query.version
@@ -46,7 +50,7 @@ export default async function Detail({
     select: { id: true, name: true },
   });
   const others = people.filter((p) => p.id !== user.id);
-  const action = review.bind(null, {
+  const action = review.bind(null, queue, {
     id: item.id,
     status: item.status,
     assigneeId: item.assigneeId,
@@ -60,6 +64,8 @@ export default async function Detail({
           .createSignedUrl(version.assetKey, 300)
       ).data?.signedUrl
     : version.assetUrl;
+  const sample =
+    asset === "https://example.com/" || asset === "https://example.com/revised";
   const notes = version.comments.map((c) => ({
     id: c.id,
     parentId: c.parentId,
@@ -70,27 +76,39 @@ export default async function Detail({
     name: c.user.name,
     time: time(c.createdAt),
   }));
-  const decision = version.events.find(
+  const decision = versionDecision(version.events);
+  const reason = decision?.reason;
+  const latest = item.versions.find((v) => v.id === item.currentVersionId);
+  const historicalReviewer = version.events.find(
     (e) =>
       e.action === "STATUS_CHANGED" &&
-      (e.metadata as { reason?: string }).reason,
-  );
-  const reason = (decision?.metadata as { reason?: string } | undefined)
-    ?.reason;
+      (e.metadata as { to?: string }).to === decision?.to,
+  )?.actor.name;
   return (
     <>
-      <Link className="text-sm text-teal-800" href="/queue">
+      <Link
+        className="text-sm text-teal-800"
+        href={withQueue("/queue", queue) + "#row-" + item.id}
+      >
         ← Back to queue
       </Link>
       <div className="flex items-center gap-4 flex-wrap my-4">
         <h1 className="text-3xl font-bold break-words">{item.title}</h1>
-        <Badge status={item.status} />
-        <LaunchBadge status={item.status} launch={item.launchDate} />
+        {current ? (
+          <Badge status={item.status} />
+        ) : (
+          <>
+            <Badge status={decision?.to ?? "SUPERSEDED"} />
+            <span className="text-sm text-slate-500">
+              v{version.versionNumber} · Superseded
+            </span>
+          </>
+        )}
+        {current && (
+          <LaunchBadge status={item.status} launch={item.launchDate} />
+        )}
         {current && !reviewer && item.status === "CHANGES_REQUESTED" && (
-          <Link
-            className="primary"
-            href={"/submissions/" + item.id + "/revise"}
-          >
+          <Link className="primary" href={withQueue(path + "/revise", queue)}>
             Revise submission
           </Link>
         )}
@@ -102,6 +120,17 @@ export default async function Detail({
       {query.notice && Object.hasOwn(notices, query.notice) && (
         <p className="mt-4 bg-amber-50 text-amber-900 p-4" role="alert">
           {notices[query.notice]}
+        </p>
+      )}
+      {!current && latest && (
+        <p className="mt-4 rounded-xl border border-slate-200 bg-white p-4 text-sm">
+          This draft was superseded.{" "}
+          <Link
+            className="font-semibold text-teal-800 underline"
+            href={withQueue(path, queue)}
+          >
+            Latest version · v{latest.versionNumber} · {label(item.status)}
+          </Link>
         </p>
       )}
       {reason && (
@@ -122,7 +151,9 @@ export default async function Detail({
                 {item.versions.map((v) => (
                   <Link
                     key={v.id}
-                    href={"?version=" + v.versionNumber}
+                    href={withQueue(path, queue, {
+                      version: String(v.versionNumber),
+                    })}
                     aria-current={v.id === version.id ? "page" : undefined}
                     className={
                       "px-3 py-1 rounded-md text-sm " +
@@ -143,7 +174,41 @@ export default async function Detail({
               </p>
             )}
             <div className="flex gap-4 flex-wrap text-teal-800 text-sm">
-              {asset ? (
+              {sample ? (
+                <details className="w-full">
+                  <summary className="cursor-pointer font-semibold">
+                    Preview sample creative
+                  </summary>
+                  <div className="mt-3 bg-[#0b2931] text-white rounded-xl p-6">
+                    <p className="text-teal-200 font-semibold">
+                      ClearPath Financial · {channels[item.channel]}
+                    </p>
+                    <h3 className="mt-5 text-2xl font-semibold">
+                      {item.title}
+                    </h3>
+                    <p className="mt-3 whitespace-pre-wrap leading-relaxed">
+                      {version.copyText}
+                    </p>
+                    <p className="mt-6 text-teal-200 text-xs">
+                      {products[item.productLine]} · Sample v
+                      {version.versionNumber}
+                    </p>
+                  </div>
+                  <p className="mt-2 text-xs text-slate-600">
+                    Illustration generated from this version’s copy. The saved
+                    URL is a{" "}
+                    <a
+                      className="underline"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={asset}
+                    >
+                      placeholder
+                    </a>
+                    .
+                  </p>
+                </details>
+              ) : asset ? (
                 <a
                   className="underline"
                   href={asset}
@@ -178,7 +243,12 @@ export default async function Detail({
         <aside className="min-w-0 space-y-5">
           <section className="panel p-5 space-y-3">
             <p className="text-sm">
-              Reviewer · <strong>{item.assignee?.name ?? "Unassigned"}</strong>
+              Reviewer ·{" "}
+              <strong>
+                {current
+                  ? (item.assignee?.name ?? "Unassigned")
+                  : (historicalReviewer ?? "Not recorded")}
+              </strong>
             </p>
             {writable &&
               reviewer &&
@@ -261,6 +331,7 @@ export default async function Detail({
         </aside>
       </div>
       <Timeline
+        queue={queue}
         people={Object.fromEntries(people.map((p) => [p.id, p.name]))}
         events={item.versions.flatMap((v) =>
           v.events.map((e) => ({ ...e, number: v.versionNumber })),

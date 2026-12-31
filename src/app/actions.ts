@@ -6,6 +6,7 @@ import { db, requireUser } from "@/lib/server/access";
 import { revalidatePath } from "next/cache";
 import { runWorkflow, type Snapshot } from "@/lib/server/workflow";
 import { z } from "zod";
+import { withQueue } from "@/lib/review/navigation";
 import { Status } from "@prisma/client";
 
 export async function login(form: FormData) {
@@ -37,7 +38,12 @@ export async function logout() {
   redirect("/login");
 }
 
-export async function review(snapshot: Snapshot, form: FormData) {
+export async function review(
+  queue: string,
+  snapshot: Snapshot,
+  form: FormData,
+) {
+  if (typeof queue !== "string") notFound();
   const user = await requireUser();
   const expected = z
     .object({
@@ -53,5 +59,5 @@ export async function review(snapshot: Snapshot, form: FormData) {
   const path = "/submissions/" + expected.data.id;
   revalidatePath(path);
   revalidatePath("/queue");
-  redirect(path + (result === "ok" ? "" : "?notice=" + result));
+  redirect(withQueue(path, queue, result === "ok" ? {} : { notice: result }));
 }

@@ -1,3 +1,4 @@
+import { queueQuery, withQueue } from "@/lib/review/navigation";
 import { Metrics } from "./metrics";
 import { throughput } from "@/lib/server/metrics";
 import Link from "next/link";
@@ -16,7 +17,9 @@ export default async function Queue({
   const user = await requireUser(),
     reviewer = user.role === "REVIEWER",
     now = new Date();
-  const filter = filters(await searchParams, reviewer, now);
+  const params = await searchParams;
+  const filter = filters(params, reviewer, now);
+  const query = queueQuery(params);
   const [rows, reviewers, stats] = await Promise.all([
     listVisibleSubmissions(filter.where),
     db().user.findMany({
@@ -30,7 +33,9 @@ export default async function Queue({
     !rows.length &&
     (stats
       ? stats.total === 0
-      : !(await db().submission.count({ where: { submitterId: user.id } })));
+      : !(await db().submission.count({
+          where: { submitterId: user.id, archivedAt: null },
+        })));
   const caughtUp =
     !rows.length &&
     !empty &&
@@ -140,11 +145,15 @@ export default async function Queue({
                   const flags = row.currentVersion?.precheckFlags,
                     count = Array.isArray(flags) ? flags.length : 0;
                   return (
-                    <tr key={row.id} className="hover:bg-teal-50/40">
+                    <tr
+                      id={"row-" + row.id}
+                      key={row.id}
+                      className="hover:bg-teal-50/40"
+                    >
                       <td className="min-w-56 max-w-80">
                         <Link
                           className="font-semibold text-teal-900 hover:underline break-words"
-                          href={"/submissions/" + row.id}
+                          href={withQueue("/submissions/" + row.id, query)}
                         >
                           {row.title}
                         </Link>

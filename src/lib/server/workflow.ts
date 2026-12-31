@@ -42,7 +42,11 @@ export async function runWorkflow(
     return "forbidden";
   return client.$transaction(async (tx) => {
     const row = await tx.submission.findFirst({
-      where: { id, ...(!reviewer ? { submitterId: user.id } : {}) },
+      where: {
+        id,
+        archivedAt: null,
+        ...(!reviewer ? { submitterId: user.id } : {}),
+      },
       include: { currentVersion: true },
     });
     if (!row) return "forbidden";
@@ -57,7 +61,13 @@ export async function runWorkflow(
     )
       return "stale";
     const ref = { submissionId: id, versionId };
-    const match = { id, status, assigneeId, currentVersionId: versionId };
+    const match = {
+      id,
+      archivedAt: null,
+      status,
+      assigneeId,
+      currentVersionId: versionId,
+    };
     const log = async (
       action: "COMMENTED" | "ASSIGNED" | "STATUS_CHANGED",
       metadata: Prisma.InputJsonObject,

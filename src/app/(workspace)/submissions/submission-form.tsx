@@ -1,4 +1,5 @@
 "use client";
+import { withQueue } from "@/lib/review/navigation";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,7 +13,13 @@ type Previous = {
   assetUrl: string | null;
   targetUrl: string | null;
 };
-export function SubmissionForm({ previous }: { previous?: Previous }) {
+export function SubmissionForm({
+  previous,
+  queue = "",
+}: {
+  previous?: Previous;
+  queue?: string;
+}) {
   const router = useRouter();
   const [mode, setMode] = useState(
       previous && !previous.assetUrl ? "keep" : "link",
@@ -87,7 +94,7 @@ export function SubmissionForm({ previous }: { previous?: Previous }) {
       }
       const result = await response.json();
       if (response.ok) {
-        window.location.replace("/submissions/" + result.id);
+        window.location.replace(withQueue("/submissions/" + result.id, queue));
         return;
       }
       setError(result.error);
@@ -214,7 +221,11 @@ export function SubmissionForm({ previous }: { previous?: Previous }) {
       )}
       <div className="flex gap-6 justify-end items-center">
         <Link
-          href={previous ? "/submissions/" + previous.submissionId : "/queue"}
+          href={
+            previous
+              ? withQueue("/submissions/" + previous.submissionId, queue)
+              : "/queue"
+          }
         >
           Cancel
         </Link>

@@ -1,13 +1,17 @@
+import { withQueue } from "@/lib/review/navigation";
+import { eventText } from "@/lib/review/history";
 import type { AuditLog } from "@prisma/client";
-import { label } from "../../../ui";
+
 type Event = AuditLog & { actor: { name: string }; number: number };
 export function time(d: Date) {
   return d.toISOString().slice(0, 19).replace("T", " ") + " UTC";
 }
 export function Timeline({
+  queue,
   events,
   people,
 }: {
+  queue: string;
   events: Event[];
   people: Record<string, string>;
 }) {
@@ -24,10 +28,6 @@ export function Timeline({
           .map((event) => {
             const m = event.metadata as {
               reason?: string;
-              from?: string;
-              to?: string;
-              previousAssigneeId?: string;
-              assigneeId?: string;
               commentId?: string;
               checklist?: Record<string, boolean>;
               labels?: Record<string, string>;
@@ -39,24 +39,8 @@ export function Timeline({
                 key={event.id}
               >
                 <span className="absolute -left-1.5 top-1 size-3 bg-teal-600 rounded-full" />
-                <strong>{event.actor.name}</strong> · v{event.number} ·{" "}
-                {label(event.action)}
-                {m.to && event.action !== "ASSIGNED" && (
-                  <span>
-                    {" "}
-                    · {m.from && label(m.from) + " → "}
-                    {label(m.to)}
-                  </span>
-                )}
-                {m.assigneeId && (
-                  <span>
-                    {" "}
-                    ·{" "}
-                    {m.previousAssigneeId &&
-                      people[m.previousAssigneeId] + " → "}
-                    {people[m.assigneeId] || m.assigneeId}
-                  </span>
-                )}
+                <strong>{event.actor.name}</strong>{" "}
+                {eventText(event, event.number, people)}
                 <p className="text-xs text-slate-500 mt-1">
                   {time(event.createdAt)}
                 </p>
@@ -67,7 +51,9 @@ export function Timeline({
                   <a
                     className="underline text-teal-800"
                     href={
-                      "?version=" + event.number + "#comment-" + m.commentId
+                      withQueue("", queue, { version: String(event.number) }) +
+                      "#comment-" +
+                      m.commentId
                     }
                   >
                     View comment
@@ -84,11 +70,7 @@ export function Timeline({
                         {m.labels?.[id] || id}
                       </p>
                     ))}
-                    {m.acknowledged !== undefined && (
-                      <p>
-                        Flags acknowledged · {m.acknowledged ? "Yes" : "No"}
-                      </p>
-                    )}
+                    {m.acknowledged && <p>Automated flags acknowledged</p>}
                   </details>
                 )}
               </li>

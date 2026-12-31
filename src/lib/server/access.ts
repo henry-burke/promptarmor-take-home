@@ -55,7 +55,10 @@ export async function requireRole(role: "SUBMITTER" | "REVIEWER") {
 }
 async function scope() {
   const user = await requireUser();
-  return user.role === "REVIEWER" ? {} : { submitterId: user.id };
+  return {
+    archivedAt: null,
+    ...(user.role === "REVIEWER" ? {} : { submitterId: user.id }),
+  };
 }
 export async function listVisibleSubmissions(
   where: import("@prisma/client").Prisma.SubmissionWhereInput,

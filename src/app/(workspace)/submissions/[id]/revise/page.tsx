@@ -1,3 +1,4 @@
+import { queueQuery, withQueue } from "@/lib/review/navigation";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getVisibleSubmission, requireRole } from "@/lib/server/access";
@@ -7,13 +8,16 @@ import { time } from "../timeline";
 
 export default async function Revise({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<Record<string, string | undefined>>;
   params: Promise<{ id: string }>;
 }) {
   await requireRole("SUBMITTER");
   const item = await getVisibleSubmission((await params).id);
+  const queue = queueQuery(await searchParams);
   const path = "/submissions/" + item.id;
-  if (item.status !== "CHANGES_REQUESTED") redirect(path);
+  if (item.status !== "CHANGES_REQUESTED") redirect(withQueue(path, queue));
   const version = item.versions.find((v) => v.id === item.currentVersionId);
   if (!version) notFound();
   const event = version.events.find(
@@ -26,7 +30,9 @@ export default async function Revise({
     <div className="max-w-4xl">
       <Link
         className="text-sm text-teal-800"
-        href={path + "?version=" + version.versionNumber}
+        href={withQueue(path, queue, {
+          version: String(version.versionNumber),
+        })}
       >
         ← View v{version.versionNumber} and discussion
       </Link>
@@ -58,6 +64,7 @@ export default async function Revise({
       </section>
       <SubmissionForm
         key={version.id}
+        queue={queue}
         previous={{
           id: version.id,
           submissionId: item.id,

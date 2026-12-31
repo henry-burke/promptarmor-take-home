@@ -105,6 +105,19 @@ async function test() {
     }
     const pending = await snapshot();
     assert.equal(await send(author, pending, "claim"), "forbidden");
+    const eventCount = await db.auditLog.count();
+    await owner.query('UPDATE submissions SET "archivedAt"=now() WHERE id=$1', [
+      pending.id,
+    ]);
+    assert.equal(await send(actor, pending, "claim"), "forbidden");
+    const visible = await throughput(db, now);
+    assert.equal(visible.total, 8);
+    assert.equal(visible.open, 5);
+    assert.equal(visible.flagged, 50);
+    assert.equal(await db.auditLog.count(), eventCount);
+    await owner.query('UPDATE submissions SET "archivedAt"=NULL WHERE id=$1', [
+      pending.id,
+    ]);
     const race = await Promise.all([
       send(actor, pending, "claim"),
       send(other, pending, "claim"),

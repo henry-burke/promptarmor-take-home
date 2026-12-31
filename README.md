@@ -24,9 +24,9 @@ Choose **Affiliate Marketer** to submit a campaign or **Compliance Reviewer** to
 
 ## Screenshots
 
-**Review queue.** Jordan’s filter narrows the table to three campaigns. The metrics above it still cover everyone’s work.
+**Review queue.** The default queue shows pending and active reviews in launch order. The metrics cover all non-archived campaigns.
 
-![Review queue filtered to Jordan Ellis with two urgent launches and one routine launch](docs/screenshots/queue.png)
+![Review queue with six campaigns, launch urgency, assignments and flag counts](docs/screenshots/queue.png)
 
 **Review workspace.** The selected claim, comment, automated warning and checklist are visible together. The reviewer can request changes while approval remains disabled.
 
@@ -46,13 +46,13 @@ Choose **Affiliate Marketer** to submit a campaign or **Compliance Reviewer** to
 | What needs attention first? | Sort by launch time. Mark open campaigns overdue once launch passes, urgent with less than 48 hours remaining, and routine otherwise. Intake uses browser-local time and the queue displays UTC. |
 | What should I check? | [Versioned rules](src/lib/review/rules.ts) flag “guaranteed approval,” “risk-free” and “instant cash.” Cards and personal loans also get APR and credit approval checks. Mortgage copy gets an NMLS identifier check. |
 | Which sentence needs work? | A comment stores the selected text and its offsets on that version. Replies stay with the original discussion. |
-| Did the reviewer see the revision? | A revision preserves ownership and launch details, reruns the checks and requires a new decision. Old versions and closed campaigns are read-only. |
+| Did the reviewer see the revision? | Each version shows its own decision. A revision preserves ownership and launch details, reruns the checks and requires a new decision. Old versions and closed campaigns are read-only. |
 
 The rules illustrate fictional company policy. They only inspect pasted text. They cannot confirm an APR is accurate, interpret a screenshot or establish legal compliance. A reviewer must check the creative and destination, complete every checklist item and acknowledge outstanding flags before approval.
 
 ### Reading the dashboard
 
-The reviewer metrics ignore table filters. **Open queue** counts Pending and In Review. **Auto-flagged** measures the share of current versions with warnings. **Approved this week** starts Monday at 00:00 UTC. **Average turnaround** runs from initial submission through approval or rejection, including revision waits. Missing denominators display a dash. The [metrics query](src/lib/server/metrics.ts) uses the closing audit event. Demo timings include seeded and test activity.
+Archived QA campaigns are excluded from both queues and all metrics. Returning from a campaign restores the queue filters. The reviewer metrics ignore table filters. **Open queue** counts Pending and In Review. **Auto-flagged** measures the share of current versions with warnings. **Approved this week** starts Monday at 00:00 UTC. **Average turnaround** runs from initial submission through approval or rejection, including revision waits. Missing denominators display a dash. The [metrics query](src/lib/server/metrics.ts) uses the closing audit event. Demo timings include seeded and test activity.
 
 ## Architecture
 
@@ -89,7 +89,7 @@ The [Prisma schema](prisma/schema.prisma) separates a campaign’s working state
 
 The runtime database role can append history but cannot update or delete versions, comments or audit entries. Database administrators retain privileged access. The timeline identifies the shared demo account. It cannot distinguish individual visitors.
 
-**Asset handling.** A linked asset records a URL whose contents can change. PNG, JPEG and PDF uploads up to 5 MiB use private object paths and five-minute signed links. Files over 4 MiB upload directly to Storage to stay within Vercel request limits. The server verifies the owner’s path, file signature and size. A failed database write can leave an unreferenced object.
+**Asset handling.** For the demo, example.com placeholders have a clearly labelled sample preview rendered from the selected draft. A linked asset records a URL whose contents can change. PNG, JPEG and PDF uploads up to 5 MiB use private object paths and five-minute signed links. Files over 4 MiB upload directly to Storage to stay within Vercel request limits. The server verifies the owner’s path, file signature and size. A failed database write can leave an unreferenced object.
 
 ## Run locally
 
@@ -150,10 +150,10 @@ Open [localhost:3000/login](http://localhost:3000/login). For an existing fixtur
 
 Choose the Next.js preset and Node 24. Set the two public Supabase values, restricted `DATABASE_URL` using the transaction pooler on port 6543, `SUPABASE_DB_CA` with the PEM contents, `DEMO_ENABLED=true` and both demo email/password pairs. Keep `DIRECT_URL` and provisioning IDs off Vercel. Run migrations and seeding separately. The build generates Prisma Client and compiles Next.js.
 
-Run these checks sequentially on an isolated demo. The auth test expects **Summer travel card** to remain unclaimed. The intake test adds two synthetic campaigns and a small PNG.
+Use a separate QA project and database for write tests. The auth check expects **Summer travel card** to remain unclaimed. The intake test writes two campaigns and a PNG and refuses to run against the public demo URL.
 
 ```sh
-export TEST_ORIGIN=https://promptarmor-take-home.vercel.app
+export TEST_ORIGIN=https://your-isolated-qa-host.example
 node scripts/check-auth.mjs
 node scripts/check-intake.mjs
 ```

@@ -5,6 +5,7 @@ import { checkCopy, rulesetId } from "../review/rules";
 export function editable(userId: string, input: Revision) {
   return {
     id: input.submissionId,
+    archivedAt: null,
     submitterId: userId,
     currentVersionId: input.previousVersionId,
     status: "CHANGES_REQUESTED" as const,

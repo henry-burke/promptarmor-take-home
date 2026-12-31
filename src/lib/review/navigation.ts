@@ -1,0 +1,22 @@
+// Carry only queue fields. Return destinations are always constructed locally.
+export type QueueParams = Record<string, string | string[] | undefined>;
+export function queueQuery(query: QueueParams) {
+  const result = new URLSearchParams();
+  for (const key of ["status", "product", "assignee", "soon"]) {
+    const value = query[key];
+    if (typeof value === "string" && /^[A-Za-z0-9_-]{1,48}$/.test(value))
+      result.set(key, value);
+  }
+  return result.toString();
+}
+export function withQueue(
+  path: string,
+  query: string,
+  extra: Record<string, string> = {},
+) {
+  const params = new URLSearchParams(
+    queueQuery(Object.fromEntries(new URLSearchParams(query))),
+  );
+  for (const [key, value] of Object.entries(extra)) params.set(key, value);
+  return path + (params.size ? "?" + params : "");
+}
