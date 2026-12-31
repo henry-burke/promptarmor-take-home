@@ -17,6 +17,8 @@ import { Timeline, time } from "./timeline";
 const notices: Record<string, string> = {
   stale:
     "This review changed in another session. Your action wasn’t saved. Check the latest version, status and reviewer below.",
+  rationale:
+    "Explain why approval is appropriate despite the high-severity findings.",
   reason: "Provide a reason to request changes or reject.",
   flags: "Acknowledge all flagged claims before approval.",
   checklist: "Complete every checklist item before approval.",
@@ -163,7 +165,12 @@ export default async function Detail({
       )}
       {reason && (
         <p className="mt-4 border-l-4 border-orange-400 bg-orange-50 p-4 break-words">
-          <strong>Reviewer feedback · v{version.versionNumber}</strong>
+          <strong>
+            {decision?.to === "APPROVED"
+              ? "Approval rationale"
+              : "Reviewer feedback"}{" "}
+            · v{version.versionNumber}
+          </strong>
           <br />
           {reason}
         </p>
@@ -344,6 +351,7 @@ export default async function Detail({
                 action={action}
                 checks={checklist(item.productLine)}
                 flagged={!!flags.length}
+                requiresRationale={flags.some((f) => f.severity === "high")}
               />
             </section>
           ) : (

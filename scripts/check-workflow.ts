@@ -289,6 +289,40 @@ async function test() {
       "ok",
     );
     assert.equal((await snapshot(title)).status, "APPROVED");
+
+    const riskyTitle = "Moving day checklist";
+    assert.equal(await send(actor, await snapshot(riskyTitle), "claim"), "ok");
+    const risky = await snapshot(riskyTitle);
+    const beforeCount = await db.auditLog.count();
+    for (const fields of [
+      approval,
+      { ...approval, reason: "  \n  ", severity: "warning" },
+    ]) {
+      assert.equal(await send(actor, risky, "APPROVED", fields), "rationale");
+    }
+    assert.deepEqual(await snapshot(riskyTitle), risky);
+    assert.equal(await db.auditLog.count(), beforeCount);
+    const reason =
+      "Reviewed the specific claim against the documented offer terms.";
+    assert.equal(
+      await send(actor, risky, "APPROVED", {
+        ...approval,
+        reason: "  " + reason + "  ",
+      }),
+      "ok",
+    );
+    const event = await db.auditLog.findFirstOrThrow({
+      where: {
+        versionId: risky.versionId,
+        actorId: actor.id,
+        metadata: { path: ["to"], equals: "APPROVED" },
+      },
+    });
+    const record = event.metadata as Record<string, unknown>;
+    assert.equal(record.reason, reason);
+    assert.deepEqual(record.highSeverityRuleIds, ["risky-risk-free"]);
+    assert.equal(record.acknowledged, true);
+    console.log("High-severity approval guard and rationale audit passed");
     console.log(
       "Throughput, revision races, rollback, v1 history and fresh v2 approval passed",
     );

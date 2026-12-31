@@ -36,21 +36,25 @@ export function Decisions({
   action,
   checks,
   flagged,
+  requiresRationale,
   number,
 }: {
   action: (form: FormData) => Promise<void>;
   checks: Record<string, string>;
   flagged: boolean;
+  requiresRationale: boolean;
   number: number;
 }) {
-  const [ready, setReady] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [hasReason, setHasReason] = useState(false);
+  const ready = checked && (!requiresRationale || hasReason);
   const [error, setError] = useState(false);
   return (
     <form
       action={action}
       className="space-y-4"
       onChange={(event) =>
-        setReady(
+        setChecked(
           !event.currentTarget.querySelector(
             "input[type=checkbox]:not(:checked)",
           ),
@@ -62,7 +66,10 @@ export function Decisions({
         const reason = event.currentTarget.elements.namedItem(
           "reason",
         ) as HTMLTextAreaElement;
-        if (button?.value !== "APPROVED" && !reason.value.trim()) {
+        if (
+          (requiresRationale || button?.value !== "APPROVED") &&
+          !reason.value.trim()
+        ) {
           event.preventDefault();
           setError(true);
           reason.focus();
@@ -88,21 +95,38 @@ export function Decisions({
         </label>
       )}
       <label>
-        Decision reason
+        Decision reason{requiresRationale && " (required)"}
+        {requiresRationale && (
+          <span className="block mt-1 text-sm font-normal text-amber-900">
+            High-severity findings remain. To approve, explain why the flagged
+            language is acceptable. Your rationale will appear in the decision
+            record.
+          </span>
+        )}
         <textarea
           name="reason"
           maxLength={2000}
-          onChange={() => setError(false)}
-          placeholder="Required for changes or rejection"
+          required={requiresRationale}
+          onChange={(event) => {
+            setHasReason(!!event.target.value.trim());
+            setError(false);
+          }}
+          placeholder={
+            requiresRationale
+              ? "Explain your decision"
+              : "Required for changes or rejection"
+          }
           rows={3}
         />
       </label>
       {error && (
         <p role="alert" className="text-red-800 text-sm">
-          Explain what needs to change or why you’re rejecting this version.
+          {requiresRationale
+            ? "Enter a decision reason."
+            : "Explain what needs to change or why you’re rejecting this version."}
         </p>
       )}
-      {!ready && (
+      {!checked && (
         <p className="text-xs text-slate-500">
           Complete all checks to approve v{number}.
         </p>

@@ -1,6 +1,6 @@
 import type { PrismaClient, Role, Status, Prisma } from "@prisma/client";
 import { z } from "zod";
-import { checklist, rulesetId } from "../review/rules";
+import { checklist, type Flag } from "../review/rules";
 
 export type Snapshot = {
   id: string;
@@ -150,21 +150,22 @@ export async function runWorkflow(
           ]),
         );
         const acknowledged = data.ack === "yes";
+        const flags = (version.precheckFlags ?? []) as Flag[];
+        const highSeverityRuleIds = flags
+          .filter((f) => f.severity === "high")
+          .map((f) => f.id);
         if (data.intent === "APPROVED") {
           if (!Object.values(checks).every(Boolean)) return "checklist";
-          if (
-            Array.isArray(version.precheckFlags) &&
-            version.precheckFlags.length &&
-            !acknowledged
-          )
-            return "flags";
+          if (flags.length && !acknowledged) return "flags";
+          if (highSeverityRuleIds.length && !data.reason) return "rationale";
         } else if (!data.reason) return "reason";
         next = data.intent;
         evidence = {
           checklist: checks,
           acknowledged,
           reason: data.reason || null,
-          rulesetId,
+          rulesetId: version.rulesetId,
+          highSeverityRuleIds,
           labels: policy,
         };
       }

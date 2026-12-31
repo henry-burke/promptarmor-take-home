@@ -28,6 +28,8 @@ export function Timeline({
           .map((event) => {
             const m = event.metadata as {
               reason?: string;
+              to?: string;
+              highSeverityRuleIds?: string[];
               commentId?: string;
               checklist?: Record<string, boolean>;
               labels?: Record<string, string>;
@@ -45,7 +47,12 @@ export function Timeline({
                   {time(event.createdAt)}
                 </p>
                 {m.reason && (
-                  <p className="mt-2 whitespace-pre-wrap">{m.reason}</p>
+                  <p className="mt-2 whitespace-pre-wrap">
+                    {m.to === "APPROVED" && (
+                      <strong>Approval rationale · </strong>
+                    )}
+                    {m.reason}
+                  </p>
                 )}
                 {m.commentId && (
                   <a
@@ -71,6 +78,12 @@ export function Timeline({
                       </p>
                     ))}
                     {m.acknowledged && <p>Automated flags acknowledged</p>}
+                    {m.to === "APPROVED" && !!m.highSeverityRuleIds?.length && (
+                      <p>
+                        High-severity rules reviewed ·{" "}
+                        {m.highSeverityRuleIds.join(", ")}
+                      </p>
+                    )}
                   </details>
                 )}
               </li>

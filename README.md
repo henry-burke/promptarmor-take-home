@@ -58,7 +58,7 @@ Both roles can compare any two saved versions. The [comparison](src/lib/review/c
 
 New submissions and revisions use `clearpath-v2`. The review page shows the saved rule ID, explanation and suggested change. Repeated matches count once per rule. Older versions keep their original findings and excerpts. Direct negations are handled heuristically, so check the surrounding language.
 
-The rules illustrate fictional company policy. They only inspect pasted text. They cannot confirm an APR is accurate, interpret a screenshot or establish legal compliance. A reviewer must check the creative and destination, complete every checklist item and acknowledge outstanding flags before approval.
+The rules illustrate fictional company policy. They only inspect pasted text. They cannot confirm an APR is accurate, interpret a screenshot or establish legal compliance. A reviewer must check the creative and destination, complete every checklist item and acknowledge outstanding flags before approval. If any saved finding has high severity, the assigned reviewer must also explain why approval is appropriate in **Decision reason**. The audit timeline shows the rationale and the decision record lists the affected rule IDs. Warning-only and clean versions remain eligible for approval without a rationale.
 
 ### Reading the dashboard
 
