@@ -2,7 +2,7 @@
 export type QueueParams = Record<string, string | string[] | undefined>;
 export function queueQuery(query: QueueParams) {
   const result = new URLSearchParams();
-  for (const key of ["status", "product", "assignee", "soon"]) {
+  for (const key of ["status", "product", "assignee", "soon", "metric"]) {
     const value = query[key];
     if (typeof value === "string" && /^[A-Za-z0-9_-]{1,48}$/.test(value))
       result.set(key, value);

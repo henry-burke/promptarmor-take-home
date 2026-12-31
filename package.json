@@ -25,6 +25,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "axe-core": "^4.14.1",
     "embedded-postgres": "19.0.0-beta.20",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
@@ -46,6 +47,8 @@
     "db:seed": "prisma db seed",
     "db:check": "node scripts/check-db.mjs",
     "test": "vitest run",
+    "test:accessibility": "node scripts/check-accessibility.mjs",
+    "test:load": "node scripts/check-load.mjs",
     "test:lifecycle": "node scripts/check-lifecycle.mjs",
     "test:workflow": "tsx scripts/check-workflow.ts"
   }

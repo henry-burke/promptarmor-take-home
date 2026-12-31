@@ -2,7 +2,10 @@ import type { PrismaClient } from "@prisma/client";
 import type { Revision } from "../review/intake";
 import { checkCopy, rulesetId } from "../review/rules";
 
-export function editable(userId: string, input: Revision) {
+export function editable(
+  userId: string,
+  input: Omit<Revision, "sourceUrl"> & { sourceUrl?: string },
+) {
   return {
     id: input.submissionId,
     archivedAt: null,
@@ -15,8 +18,9 @@ export function editable(userId: string, input: Revision) {
 export async function resubmit(
   client: PrismaClient,
   userId: string,
-  input: Revision,
+  input: Omit<Revision, "sourceUrl"> & { sourceUrl?: string },
   uploadKey: string | null,
+  evidence?: { assetDigest: string | null; scanStatus: string | null },
 ) {
   const where = editable(userId, input);
   return client.$transaction(async (tx) => {
@@ -41,6 +45,16 @@ export async function resubmit(
         targetUrl: input.targetUrl || null,
         assetUrl: input.source === "link" ? input.assetUrl : null,
         assetKey: input.source === "keep" ? previous.assetKey : uploadKey,
+        assetDigest:
+          input.source === "keep"
+            ? previous.assetDigest
+            : evidence?.assetDigest,
+        scanStatus:
+          input.source === "keep" ? previous.scanStatus : evidence?.scanStatus,
+        sourceUrl:
+          input.source === "keep"
+            ? previous.sourceUrl
+            : input.sourceUrl || null,
         rulesetId,
         precheckFlags: flags,
       },

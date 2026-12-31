@@ -41,6 +41,7 @@ export const intake = z.object({
     .transform((s) => new Date(s))
     .refine((d) => d.getTime() > Date.now(), "Choose a future launch time."),
   copyText: z.string().trim().min(1, "Provide campaign copy.").max(20000),
+  sourceUrl: link.default(""),
   assetUrl: link.default(""),
   targetUrl: link.default(""),
 });
@@ -56,10 +57,14 @@ export function fileType(bytes: Uint8Array) {
 }
 
 export const revision = intake
-  .pick({ copyText: true, assetUrl: true, targetUrl: true })
+  .pick({ copyText: true, assetUrl: true, targetUrl: true, sourceUrl: true })
   .extend({
     submissionId: z.guid(),
     previousVersionId: z.guid(),
     source: z.enum(["keep", "link", "upload"]),
   });
 export type Revision = z.infer<typeof revision>;
+
+export function synthetic(url: string) {
+  return /^https:\/\/example\.com(?:\/(?:revised)?)?$/.test(url);
+}

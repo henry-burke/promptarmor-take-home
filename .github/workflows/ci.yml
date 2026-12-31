@@ -59,6 +59,8 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm db:seed
           pnpm db:check
+      - name: Verify Storage authorization with local policy fixtures
+        run: node scripts/check-storage.mjs
       - name: Exercise review transactions and rollback
         run: pnpm test:workflow
       - name: Build production application

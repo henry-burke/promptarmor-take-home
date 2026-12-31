@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {browser,form} from "./session.mjs";
+import { browser, form } from "./session.mjs";
 const owner = browser(),
   reviewer = browser();
 assert.equal((await owner("/queue")).location, "/login");
@@ -11,7 +11,7 @@ for (const [client, role] of [
   data.set("role", role);
   assert.equal((await client("/login", data)).location, "/queue");
   const queue = await client("/queue?status=ALL");
-  assert.ok(queue.html.includes("Spring Rewards Email"));
+  assert.ok(queue.html.split("<main")[1].includes("Spring Rewards Email"));
   assert.equal(queue.html.includes("Summer travel card"), role === "REVIEWER");
   const intake = await client("/submissions/new");
   assert.equal(intake.html.includes("Campaign intake"), role === "SUBMITTER");

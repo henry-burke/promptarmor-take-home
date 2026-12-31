@@ -1,3 +1,5 @@
+import { LocalTime } from "@/app/local-time";
+import { unstable_cache } from "next/cache";
 import { queueQuery, withQueue } from "@/lib/review/navigation";
 import { Metrics } from "./metrics";
 import { throughput } from "@/lib/server/metrics";
@@ -9,13 +11,18 @@ import { Status } from "@prisma/client";
 import { filters, pageSize } from "@/lib/review/queue";
 import { products, channels } from "@/lib/review/intake";
 
+const summary = unstable_cache(
+  (org: string) => throughput(db(), new Date(), org),
+  ["workspace-metrics"],
+  { revalidate: 30 },
+);
 export default async function Queue({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser(),
-    reviewer = user.role === "REVIEWER",
+    reviewer = user.role !== "SUBMITTER",
     now = new Date();
   const params = await searchParams;
   const filter = filters(params, reviewer, now);
@@ -23,29 +30,41 @@ export default async function Queue({
   const [results, reviewers, stats] = await Promise.all([
     listVisibleSubmissions(filter.where, filter.page),
     db().user.findMany({
-      where: { role: "REVIEWER" },
+      where: {
+        role: "REVIEWER",
+        organizationId: user.organizationId,
+        active: true,
+      },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
-    reviewer ? throughput(db(), now) : null,
+    reviewer ? summary(user.organizationId) : null,
   ]);
   const rows = results.slice(0, pageSize);
   const more = results.length > pageSize;
-  const pageLink = (page: number) => withQueue("/queue", query, { page: String(page) });
+  const pageLink = (page: number) =>
+    withQueue("/queue", query, { page: String(page) });
   const empty =
     !rows.length &&
-    (stats
-      ? stats.total === 0
-      : !(await db().submission.count({
-          where: { submitterId: user.id, archivedAt: null },
-        })));
+    !(await db().submission.findFirst({
+      where: {
+        archivedAt: null,
+        submitter: { organizationId: user.organizationId },
+        ...(!reviewer ? { submitterId: user.id } : {}),
+      },
+      select: { id: true },
+    }));
   const caughtUp =
     !rows.length &&
     !empty &&
     filter.status === "OPEN" &&
     !filter.product &&
     !filter.assignee &&
-    !filter.soon && !filter.overdue && !filter.search && filter.page === 1;
+    !filter.metric &&
+    !filter.soon &&
+    !filter.overdue &&
+    !filter.search &&
+    filter.page === 1;
   return (
     <>
       <div className="flex flex-wrap justify-between items-center mb-5 gap-3">
@@ -62,8 +81,22 @@ export default async function Queue({
           </Link>
         )}
       </div>
+      {params.limit === "1" && (
+        <p role="alert">Too many updates. Wait one minute before retrying.</p>
+      )}
       {stats && <Metrics stats={stats} />}
       <section className="panel">
+        {filter.metric && (
+          <p className="bg-teal-50 px-5 py-3 text-sm font-semibold text-teal-900">
+            Showing{" "}
+            {filter.metric === "flagged"
+              ? "campaigns with findings"
+              : filter.metric === "week"
+                ? "approvals since Monday UTC"
+                : "closed reviews"}{" "}
+            · Apply filters to leave this view
+          </p>
+        )}
         <form
           action="/queue"
           key={query}
@@ -71,8 +104,13 @@ export default async function Queue({
         >
           <label>
             Campaign
-            <input type="search" name="q" maxLength={80}
-              defaultValue={filter.search} placeholder="Search titles" />
+            <input
+              type="search"
+              name="q"
+              maxLength={80}
+              defaultValue={filter.search}
+              placeholder="Search titles"
+            />
           </label>
           <label>
             Status
@@ -111,7 +149,10 @@ export default async function Queue({
           </label>
           <label>
             Launch
-            <select name="soon" defaultValue={filter.overdue ? "late" : filter.soon ? "1" : ""}>
+            <select
+              name="soon"
+              defaultValue={filter.overdue ? "late" : filter.soon ? "1" : ""}
+            >
               <option value="">Any time</option>
               <option value="1">Due within 48h</option>
               <option value="late">Overdue</option>
@@ -135,7 +176,9 @@ export default async function Queue({
         {!!rows.length && (
           <div className="overflow-x-auto">
             <table className="queue w-full text-sm">
-              <caption className="sr-only">Campaigns in launch order, page {filter.page}</caption>
+              <caption className="sr-only">
+                Campaigns in launch order, page {filter.page}
+              </caption>
               <thead>
                 <tr>
                   {[
@@ -143,7 +186,7 @@ export default async function Queue({
                     "Status",
                     "Assignee",
                     "Flags",
-                    "Launch · UTC",
+                    "Launch · Local",
                   ].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
@@ -153,9 +196,15 @@ export default async function Queue({
                 {rows.map((row) => {
                   const flags = row.currentVersion?.precheckFlags,
                     count = Array.isArray(flags) ? flags.length : 0;
-                  const high = Array.isArray(flags) && flags.some((flag) =>
-                    flag && typeof flag === "object" && "severity" in flag && flag.severity === "high"
-                  );
+                  const high =
+                    Array.isArray(flags) &&
+                    flags.some(
+                      (flag) =>
+                        flag &&
+                        typeof flag === "object" &&
+                        "severity" in flag &&
+                        flag.severity === "high",
+                    );
                   return (
                     <tr
                       id={"row-" + row.id}
@@ -186,21 +235,24 @@ export default async function Queue({
                         <span
                           className={
                             "flex items-center gap-1 " +
-                            (high ? "text-rose-800 font-semibold" : count ? "text-orange-800" : "text-slate-600")
+                            (high
+                              ? "text-rose-800 font-semibold"
+                              : count
+                                ? "text-orange-800"
+                                : "text-slate-600")
                           }
                         >
-                          <Flag size={14} /><span className="sr-only">Flags </span>
-                          {count}{high && " · High"}
+                          <Flag size={14} />
+                          <span className="sr-only">Flags </span>
+                          {count}
+                          {high && " · High"}
                         </span>
                       </td>
                       <td
-                        data-label="Launch · UTC"
+                        data-label="Launch · Local"
                         className="whitespace-nowrap"
                       >
-                        {row.launchDate
-                          .toISOString()
-                          .slice(0, 16)
-                          .replace("T", " ")}
+                        <LocalTime date={row.launchDate} />
                         <div className="mt-1">
                           <LaunchBadge
                             status={row.status}
@@ -217,10 +269,21 @@ export default async function Queue({
           </div>
         )}
         {(more || filter.page > 1) && (
-          <nav aria-label="Queue pages" className="flex items-center justify-between border-t border-slate-200 p-5 text-sm font-semibold text-teal-800">
-            {filter.page > 1 ? <Link href={pageLink(filter.page - 1)}>← Previous</Link> : <span />}
+          <nav
+            aria-label="Queue pages"
+            className="flex items-center justify-between border-t border-slate-200 p-5 text-sm font-semibold text-teal-800"
+          >
+            {filter.page > 1 ? (
+              <Link href={pageLink(filter.page - 1)}>← Previous</Link>
+            ) : (
+              <span />
+            )}
             <span className="text-slate-600">Page {filter.page}</span>
-            {more ? <Link href={pageLink(filter.page + 1)}>Next →</Link> : <span />}
+            {more ? (
+              <Link href={pageLink(filter.page + 1)}>Next →</Link>
+            ) : (
+              <span />
+            )}
           </nav>
         )}
         {!rows.length && (

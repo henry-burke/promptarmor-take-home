@@ -52,6 +52,8 @@ assert.equal((await owner(api, body)).status, 400);
 body.set("assetUrl", "http://example.com");
 assert.equal((await owner(api, body)).status, 400);
 body.set("assetUrl", "https://example.com/creative");
+assert.equal((await owner(api, body)).status, 400);
+body.set("assetUrl", "https://example.com/");
 const created = await owner(api, body);
 assert.equal(created.status, 201);
 const id = JSON.parse(created.html).id;
@@ -61,7 +63,7 @@ assert.equal((await owner(api, body)).status, 409);
 body.set("copyText", copy);
 for (const client of [owner, reviewer]) {
   const page = await client("/submissions/" + id);
-  assert.ok(!page.html.includes("Expand creative"));
+  assert.ok(page.html.includes("Expand creative"));
   assert.match(page.html, /<mark[^>]*>Approval guaranteed<\/mark>/);
   assert.doesNotMatch(page.html, /<mark[^>]*>guaranteed approval<\/mark>/i);
   for (const text of [
@@ -77,10 +79,10 @@ for (const client of [owner, reviewer]) {
 const filter = "/queue?product=CREDIT_CARD&assignee=none&soon=1&status=PENDING";
 for (let n = 0; n < 2; n++) {
   const page = await reviewer(filter);
-  assert.ok(page.html.includes(title) && page.html.includes("Urgent"));
+  assert.ok(page.html.includes("row-" + id) && page.html.includes("Urgent"));
 }
 for (const url of ["/queue?product=MORTGAGE", "/queue?status=APPROVED"])
-  assert.ok(!(await reviewer(url)).html.includes(title));
+  assert.ok(!(await reviewer(url)).html.includes("row-" + id));
 body.delete("assetUrl");
 body.set("requestId", crypto.randomUUID());
 body.set("title", "Everyday rewards creative");
@@ -95,6 +97,7 @@ const png = Buffer.from(
   "base64",
 );
 body.set("asset", image(png));
+body.set("sourceUrl", "https://example.org/creative");
 const saved = await owner(api, body);
 assert.equal(saved.status, 201);
 for (const client of [owner, reviewer]) {

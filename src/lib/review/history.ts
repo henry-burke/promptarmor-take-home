@@ -40,6 +40,7 @@ export function eventText(
     case "ASSIGNED": {
       const before = m.previousAssigneeId,
         after = m.assigneeId;
+      if (!after && before) return "released " + version + " back to the queue";
       if (!after || before === after)
         return "confirmed the assignment for " + version;
       const from = before

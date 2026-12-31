@@ -1,10 +1,12 @@
+import { demoOrg } from "@/lib/server/limits";
+import { readDraft } from "@/lib/server/drafts";
 import { queueQuery, withQueue } from "@/lib/review/navigation";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getRevisionDetails, requireRole } from "@/lib/server/access";
 import { products, channels } from "@/lib/review/intake";
 import { SubmissionForm } from "../../submission-form";
-import { time } from "../timeline";
+import { LocalTime } from "@/app/local-time";
 
 export default async function Revise({
   params,
@@ -13,7 +15,7 @@ export default async function Revise({
   searchParams: Promise<Record<string, string | undefined>>;
   params: Promise<{ id: string }>;
 }) {
-  await requireRole("SUBMITTER");
+  const user = await requireRole("SUBMITTER");
   const item = await getRevisionDetails((await params).id);
   const queue = queueQuery(await searchParams);
   const path = "/submissions/" + item.id;
@@ -38,7 +40,7 @@ export default async function Revise({
       <h1 className="heading">Revise {item.title}</h1>
       <p className="mb-5 text-sm">
         {products[item.productLine]} · {channels[item.channel]} · Launch{" "}
-        {time(item.launchDate)}
+        <LocalTime date={item.launchDate} />
       </p>
       <section className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5 space-y-3">
         <h2 className="font-semibold">
@@ -62,6 +64,8 @@ export default async function Revise({
           ))}
       </section>
       <SubmissionForm
+        demo={user.organizationId === demoOrg}
+        draft={await readDraft(version.id)}
         key={version.id}
         queue={queue}
         previous={{

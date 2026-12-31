@@ -1,10 +1,19 @@
+import { clearDraft } from "@/lib/server/drafts";
+import { digest, inspectUpload } from "@/lib/server/scanner";
+import { allowed, demoOrg } from "@/lib/server/limits";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { cookies } from "next/headers";
 import { db, requireRole } from "@/lib/server/access";
 import { createClient } from "@/utils/supabase/server";
 import { checkCopy, rulesetId } from "@/lib/review/rules";
-import { fileType, limit, intake, revision } from "@/lib/review/intake";
+import {
+  synthetic,
+  fileType,
+  limit,
+  intake,
+  revision,
+} from "@/lib/review/intake";
 
 import { editable, resubmit } from "@/lib/server/revision";
 function fail(error: string, status = 400) {
@@ -20,20 +29,29 @@ export async function POST(request: Request) {
   )
     return fail("Invalid origin.", 403);
   const user = await requireRole("SUBMITTER");
+  async function cleanup(version: string, id: unknown) {
+    if (typeof id === "string" && z.uuid().safeParse(id).success)
+      await clearDraft(version, id).catch(() =>
+        console.warn("Draft cleanup deferred"),
+      );
+  }
+  if (!(await allowed(db(), "submission", user.id, 30)))
+    return Response.json(
+      { error: "Too many submissions. Retry in a minute." },
+      { status: 429, headers: { "Retry-After": "60" } },
+    );
   const length = request.headers.get("content-length");
-  if (!length || !/^\d+$/.test(length)) return fail("Request size required.", 411);
+  if (!length || !/^\d+$/.test(length))
+    return fail("Request size required.", 411);
   if (Number(length) > limit + 128 * 1024)
     return fail("File exceeds 5 MB.", 413);
   const form = await request.formData().catch(() => null);
-  if (
-    !form ||
-    new Set(form.keys()).size !== Array.from(form.keys()).length
-  )
+  if (!form || new Set(form.keys()).size !== Array.from(form.keys()).length)
     return fail("Invalid form.");
   const schema = form.has("submissionId") ? revision : intake;
   const result = schema.safeParse(Object.fromEntries(form));
   if (!result.success) return fail(result.error.issues[0].message);
-  const { assetUrl, targetUrl, copyText, ...fields } = result.data;
+  const { sourceUrl, assetUrl, targetUrl, copyText, ...fields } = result.data;
   const file = form.get("asset");
   const upload = file instanceof File && file.name ? file : null;
   const uploadId = form.get("uploadId");
@@ -45,6 +63,10 @@ export async function POST(request: Request) {
   )
     return fail("Invalid upload reference.");
   const hasFile = Boolean(upload || uploadId);
+  if (sourceUrl && !hasFile)
+    return fail("Upload a snapshot with the source URL.");
+  if (assetUrl && (user.organizationId !== demoOrg || !synthetic(assetUrl)))
+    return fail("Upload the creative snapshot and include its source URL.");
   const stale = () =>
     fail(
       "This version is no longer open for changes. Return to the campaign to view the latest version.",
@@ -52,7 +74,13 @@ export async function POST(request: Request) {
     );
   if ("submissionId" in fields) {
     const prior = await db().submission.findFirst({
-      where: editable(user.id, { ...fields, copyText, assetUrl, targetUrl }),
+      where: editable(user.id, {
+        ...fields,
+        copyText,
+        assetUrl,
+        targetUrl,
+        sourceUrl,
+      }),
       select: { currentVersion: { select: { assetKey: true } } },
     });
     if (!prior) return stale();
@@ -90,31 +118,52 @@ export async function POST(request: Request) {
 
   // Hash normalized fields and file content, never the random storage path.
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([fields, copyText, assetUrl, targetUrl]))
+    .update(JSON.stringify([fields, copyText, assetUrl, targetUrl, sourceUrl]))
     .update(bytes ?? new Uint8Array())
     .digest("hex");
   async function replay(requestId: string) {
     const prior = await db().submission.findFirst({
       where: { requestId, submitterId: user.id },
       select: {
-        id: true, archivedAt: true,
+        id: true,
+        archivedAt: true,
         versions: {
-          where: { versionNumber: 1, events: { some: {
-            action: "SUBMITTED", metadata: { path: ["fingerprint"], equals: fingerprint },
-          } } },
+          where: {
+            versionNumber: 1,
+            events: {
+              some: {
+                action: "SUBMITTED",
+                metadata: { path: ["fingerprint"], equals: fingerprint },
+              },
+            },
+          },
           select: { id: true },
         },
       },
     });
     if (!prior) return null;
     if (prior.archivedAt || !prior.versions.length)
-      return fail("An earlier submission was already saved. Check My submissions before starting a new one. Your latest edits were not saved.", 409);
+      return fail(
+        "An earlier submission was already saved. Check My submissions before starting a new one. Your latest edits were not saved.",
+        409,
+      );
+    await cleanup("new", requestId);
     return Response.json({ id: prior.id });
   }
   if ("requestId" in fields) {
     const prior = await replay(fields.requestId);
     if (prior) return prior;
   }
+  const scanStatus = bytes
+    ? await inspectUpload(bytes, user.organizationId === demoOrg)
+    : null;
+  if (scanStatus === "unavailable") {
+    console.error(JSON.stringify({ event: "scan_unavailable" }));
+    return fail("File scanning is unavailable. Retry later.", 503);
+  }
+  if (scanStatus === "rejected")
+    return fail("The safety scan rejected this file.", 422);
+  const assetDigest = bytes ? digest(bytes) : null;
   if (upload && bytes) {
     assetKey = user.id + "/" + crypto.randomUUID();
     const storage = createClient(await cookies()).storage.from(
@@ -131,9 +180,11 @@ export async function POST(request: Request) {
       const saved = await resubmit(
         db(),
         user.id,
-        { ...fields, copyText, assetUrl, targetUrl },
+        { ...fields, copyText, assetUrl, targetUrl, sourceUrl },
         assetKey,
+        { assetDigest, scanStatus },
       );
+      if (saved) await cleanup(fields.previousVersionId, form.get("draftId"));
       return saved ? Response.json(saved, { status: 201 }) : stale();
     } catch {
       return fail(
@@ -156,6 +207,9 @@ export async function POST(request: Request) {
           versionNumber: 1,
           copyText,
           assetKey,
+          assetDigest,
+          scanStatus,
+          sourceUrl: sourceUrl || null,
           assetUrl: assetUrl || null,
           targetUrl: targetUrl || null,
           precheckFlags: flags,
@@ -172,16 +226,25 @@ export async function POST(request: Request) {
           submissionId: item.id,
           versionId: version.id,
           action: "SUBMITTED",
-          metadata: { fingerprint, to: "PENDING", rulesetId, flags: flags.map((f) => f.id) },
+          metadata: {
+            fingerprint,
+            to: "PENDING",
+            rulesetId,
+            flags: flags.map((f) => f.id),
+          },
         },
       });
       return { id: item.id };
     });
+    await cleanup("new", fields.requestId);
     return Response.json(saved, { status: 201 });
   } catch {
     const duplicate = await replay(fields.requestId);
     if (duplicate) return duplicate;
     console.error("Campaign creation failed", { requestId: fields.requestId });
-    return fail("Could not save. Your inputs are still here. Please retry.", 503);
+    return fail(
+      "Could not save. Your inputs are still here. Please retry.",
+      503,
+    );
   }
 }

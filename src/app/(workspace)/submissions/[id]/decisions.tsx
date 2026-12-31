@@ -60,7 +60,9 @@ export function Decisions({
       action={action}
       className="space-y-4"
       onChange={(event) => {
-        setCompleted(event.currentTarget.querySelectorAll("input:checked").length);
+        setCompleted(
+          event.currentTarget.querySelectorAll("input:checked").length,
+        );
       }}
       onSubmit={(event) => {
         const button = (event.nativeEvent as SubmitEvent)
@@ -79,18 +81,37 @@ export function Decisions({
         }
         if (button?.value === "APPROVED" || button?.value === "REJECTED") {
           const verb = button.value === "APPROVED" ? "Approve" : "Reject";
-          const warning = requiresRationale ? "High-severity findings remain. " : "";
-          if (!confirm(verb + " “" + title + "” v" + number + "?\n\n" +
-            warning + "This closes the review and records your decision." +
-            (reason.value.trim() ? "\n\n" + reason.value.trim() : "")))
+          const warning = requiresRationale
+            ? "High-severity findings remain. "
+            : "";
+          if (
+            !confirm(
+              verb +
+                " “" +
+                title +
+                "” v" +
+                number +
+                "?\n\n" +
+                warning +
+                "This closes the review and records your decision." +
+                (reason.value.trim() ? "\n\n" + reason.value.trim() : ""),
+            )
+          )
             event.preventDefault();
         }
       }}
     >
       <h2 className="font-bold">Compliance checklist · v{number}</h2>
       <div className="space-y-1 text-sm text-slate-600" aria-live="polite">
-        <p>{completed} of {total} checks complete</p>
-        <progress aria-label="Review checks" className="block w-full h-2 accent-teal-700" value={completed} max={total} />
+        <p>
+          {completed} of {total} checks complete
+        </p>
+        <progress
+          aria-label="Review checks"
+          className="block w-full h-2 accent-teal-700"
+          value={completed}
+          max={total}
+        />
       </div>
       {Object.entries(checks).map(([id, text]) => (
         <label className="flex gap-3 items-start font-normal" key={id}>
@@ -146,8 +167,15 @@ export function Decisions({
           Complete all checks to approve v{number}.
         </p>
       )}
-      {!available && <p role="alert">Restore access to the creative before approval.</p>}
-      {checked && requiresRationale && !hasReason && <p role="status">Enter your rationale to enable approval.</p>}
+      {!available && (
+        <p role="alert">
+          Approval requires an accessible snapshot. Request a new upload for a
+          legacy link or missing file.
+        </p>
+      )}
+      {checked && requiresRationale && !hasReason && (
+        <p role="status">Enter your rationale to enable approval.</p>
+      )}
       <Buttons ready={ready} />
     </form>
   );

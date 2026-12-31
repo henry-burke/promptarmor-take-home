@@ -13,6 +13,7 @@ const input = z.object({
   intent: z.enum([
     "claim",
     "assign",
+    "release",
     "comment",
     "APPROVED",
     "REJECTED",
@@ -29,7 +30,7 @@ const input = z.object({
 });
 export async function runWorkflow(
   client: PrismaClient,
-  user: { id: string; role: Role },
+  user: { id: string; role: Role; organizationId: string },
   expected: Snapshot,
   form: FormData,
 ) {
@@ -39,14 +40,21 @@ export async function runWorkflow(
   const data = parsed.data;
   const { id, versionId, status, assigneeId } = expected;
   const reviewer = user.role === "REVIEWER";
-  if (!reviewer && (user.role !== "SUBMITTER" || data.intent !== "comment"))
+  const admin = user.role === "ADMIN";
+  if (admin && !["release", "assign"].includes(data.intent)) return "forbidden";
+  if (
+    !admin &&
+    !reviewer &&
+    (user.role !== "SUBMITTER" || data.intent !== "comment")
+  )
     return "forbidden";
   return client.$transaction(async (tx) => {
     const row = await tx.submission.findFirst({
       where: {
         id,
         archivedAt: null,
-        ...(!reviewer ? { submitterId: user.id } : {}),
+        submitter: { organizationId: user.organizationId },
+        ...(user.role === "SUBMITTER" ? { submitterId: user.id } : {}),
       },
       include: { currentVersion: true },
     });
@@ -125,7 +133,32 @@ export async function runWorkflow(
     let next: Status = status,
       assigned = assigneeId;
     let evidence: Prisma.InputJsonObject = {};
-    if (data.intent === "claim") {
+    if (admin) {
+      if (!data.reason || !["PENDING", "IN_REVIEW"].includes(status))
+        return "invalid";
+      if (data.intent === "release") {
+        if (!assigned) return "invalid";
+        assigned = null;
+        next = "PENDING";
+      } else {
+        if (
+          !data.reviewer ||
+          data.reviewer === assigned ||
+          !(await tx.user.findFirst({
+            where: {
+              id: data.reviewer,
+              active: true,
+              role: "REVIEWER",
+              organizationId: user.organizationId,
+            },
+          }))
+        )
+          return "invalid";
+        assigned = data.reviewer;
+      }
+      evidence = { reason: data.reason, override: true };
+    } else if (data.intent === "release") return "forbidden";
+    else if (data.intent === "claim") {
       if (status !== "PENDING" || (assigned && assigned !== user.id))
         return "forbidden";
       next = "IN_REVIEW";
@@ -137,7 +170,12 @@ export async function runWorkflow(
           !data.reviewer ||
           data.reviewer === assigned ||
           !(await tx.user.findFirst({
-            where: { id: data.reviewer, role: "REVIEWER" },
+            where: {
+              id: data.reviewer,
+              role: "REVIEWER",
+              active: true,
+              organizationId: user.organizationId,
+            },
           }))
         )
           return "invalid";
@@ -162,6 +200,7 @@ export async function runWorkflow(
         } else if (!data.reason) return "reason";
         next = data.intent;
         evidence = {
+          assetDigest: version.assetDigest,
           checklist: checks,
           acknowledged,
           reason: data.reason || null,
@@ -176,13 +215,16 @@ export async function runWorkflow(
       data: { status: next, assigneeId: assigned },
     });
     if (changed.count !== 1) return "stale";
-    await log(data.intent === "assign" ? "ASSIGNED" : "STATUS_CHANGED", {
-      from: status,
-      to: next,
-      previousAssigneeId: assigneeId,
-      assigneeId: assigned,
-      ...evidence,
-    });
+    await log(
+      admin || data.intent === "assign" ? "ASSIGNED" : "STATUS_CHANGED",
+      {
+        from: status,
+        to: next,
+        previousAssigneeId: assigneeId,
+        assigneeId: assigned,
+        ...evidence,
+      },
+    );
     return "ok";
   });
 }

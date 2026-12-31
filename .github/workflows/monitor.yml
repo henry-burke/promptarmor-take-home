@@ -1,0 +1,20 @@
+name: Production availability
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: vars.MONITOR_ORIGIN != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: node scripts/monitor.mjs
+        env:
+          MONITOR_ORIGIN: ${{ vars.MONITOR_ORIGIN }}
+          MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}

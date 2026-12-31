@@ -42,16 +42,19 @@ enum Action {
 }
 
 model User {
-  id        String              @id @db.Uuid
-  email     String              @unique
-  name      String
-  role      Role                @default(SUBMITTER)
-  createdAt DateTime            @default(now()) @db.Timestamptz
-  owned     Submission[]        @relation("Owner")
-  assigned  Submission[]        @relation("Reviewer")
-  versions  SubmissionVersion[]
-  comments  Comment[]
-  events    AuditLog[]
+  organizationId String              @default("00000000-0000-4000-8000-000000000000") @db.Uuid
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  active         Boolean             @default(true)
+  id             String              @id @db.Uuid
+  email          String              @unique
+  name           String
+  role           Role                @default(SUBMITTER)
+  createdAt      DateTime            @default(now()) @db.Timestamptz
+  owned          Submission[]        @relation("Owner")
+  assigned       Submission[]        @relation("Reviewer")
+  versions       SubmissionVersion[]
+  comments       Comment[]
+  events         AuditLog[]
 
   @@map("users")
 }
@@ -83,6 +86,9 @@ model Submission {
 }
 
 model SubmissionVersion {
+  sourceUrl     String?
+  assetDigest   String?
+  scanStatus    String?
   id            String      @id @default(uuid()) @db.Uuid
   submissionId  String      @db.Uuid
   authorId      String      @db.Uuid
@@ -138,4 +144,12 @@ model AuditLog {
 
   @@index([submissionId, createdAt])
   @@map("audit_logs")
+}
+
+model Organization {
+  id    String @id @db.Uuid
+  name  String
+  users User[]
+
+  @@map("organizations")
 }

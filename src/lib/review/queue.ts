@@ -1,4 +1,5 @@
 import { Status, ProductLine, type Prisma } from "@prisma/client";
+import { mondayUTC } from "./calendar";
 import { z } from "zod";
 export const pageSize = 25;
 export const windowMs = 48 * 3600000;
@@ -26,11 +27,19 @@ export function filters(
     .optional()
     .catch(undefined)
     .parse(params.assignee);
-  const page = typeof params.page === "string" && /^[1-9]\d{0,4}$/.test(params.page)
-    ? Number(params.page) : 1;
-  const search = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
+  const page =
+    typeof params.page === "string" && /^[1-9]\d{0,4}$/.test(params.page)
+      ? Number(params.page)
+      : 1;
+  const search =
+    typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
   const overdue = params.soon === "late";
   const soon = params.soon === "1";
+  const metric = z
+    .enum(["flagged", "week", "closed"])
+    .optional()
+    .catch(undefined)
+    .parse(params.metric);
   const where: Prisma.SubmissionWhereInput = {
     status:
       status === "OPEN"
@@ -39,16 +48,46 @@ export function filters(
           ? undefined
           : status,
     ...(search && {
-      title: { contains: search.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" },
+      title: {
+        contains: search.replace(/[\\%_]/g, "\\$&"),
+        mode: "insensitive",
+      },
     }),
     productLine: product,
     assigneeId: assignee === "none" ? null : assignee,
     ...(soon || overdue
       ? {
-          launchDate: overdue ? { lt: now } : { gte: now, lt: new Date(now.getTime() + windowMs) },
+          launchDate: overdue
+            ? { lt: now }
+            : { gte: now, lt: new Date(now.getTime() + windowMs) },
           NOT: { status: { in: ["APPROVED", "REJECTED"] } },
         }
       : {}),
   };
-  return { page, search, overdue, status, product, assignee, soon, where };
+  if (metric === "flagged")
+    where.currentVersion = { precheckFlags: { not: [] } };
+  if (metric === "closed") where.status = { in: ["APPROVED", "REJECTED"] };
+  if (metric === "week") {
+    where.status = "APPROVED";
+    where.currentVersion = {
+      events: {
+        some: {
+          action: "STATUS_CHANGED",
+          metadata: { path: ["to"], equals: "APPROVED" },
+          createdAt: { gte: mondayUTC(now) },
+        },
+      },
+    };
+  }
+  return {
+    metric,
+    page,
+    search,
+    overdue,
+    status,
+    product,
+    assignee,
+    soon,
+    where,
+  };
 }

@@ -1,3 +1,5 @@
+import { demoOrg } from "@/lib/server/limits";
+import { LocalTime } from "@/app/local-time";
 import { Preview, RefreshAsset } from "./preview";
 import { Sample } from "./sample";
 import { Comparison } from "./comparison";
@@ -6,17 +8,18 @@ import { versionDecision } from "@/lib/review/history";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { checklist, type Flag } from "@/lib/review/rules";
-import { products, channels } from "@/lib/review/intake";
+import { products, channels, synthetic } from "@/lib/review/intake";
 import Link from "next/link";
 import { db, getVisibleSubmission, requireUser } from "@/lib/server/access";
 import { Badge, LaunchBadge, label } from "../../../ui";
 import { review } from "../../../actions";
 import { Discussion } from "./discussion";
 import { Decisions } from "./decisions";
-import { Timeline, time } from "./timeline";
+import { Timeline } from "./timeline";
 
 const notices: Record<string, string> = {
-  asset: "The uploaded creative could not be verified. Retry before approving.",
+  asset:
+    "We could not verify the snapshot. Request an updated file before approval.",
   stale:
     "This review changed in another session. Your action wasn’t saved. Check the latest version, status and reviewer below.",
   rationale:
@@ -41,12 +44,17 @@ export default async function Detail({
   const version = item.selected;
   const current = version.id === item.currentVersionId,
     closed = ["APPROVED", "REJECTED"].includes(item.status);
-  const writable = current && !closed;
+  const admin = user.role === "ADMIN";
+  const writable = current && !closed && !admin;
   const reviewer = user.role === "REVIEWER",
     mine = item.assigneeId === user.id;
   const canDecide = writable && reviewer && mine && item.status === "IN_REVIEW";
   const people = await db().user.findMany({
-    where: { role: "REVIEWER" },
+    where: {
+      role: "REVIEWER",
+      organizationId: user.organizationId,
+      active: true,
+    },
     select: { id: true, name: true },
   });
   const others = people.filter((p) => p.id !== user.id);
@@ -72,9 +80,10 @@ export default async function Detail({
     image = mime === "image/png" || mime === "image/jpeg";
   }
   const sample =
+    user.organizationId === demoOrg &&
     !version.assetKey &&
     !!asset &&
-    /^https:\/\/example\.com(?:\/(?:revised)?)?$/.test(asset);
+    synthetic(asset);
   const notes = version.comments.map((c) => ({
     id: c.id,
     parentId: c.parentId,
@@ -83,14 +92,14 @@ export default async function Detail({
     startOffset: c.startOffset,
     endOffset: c.endOffset,
     name: c.user.name,
-    time: time(c.createdAt),
+    time: c.createdAt,
   }));
   const decision = versionDecision(version.events);
   const reason = decision?.reason;
   // Identify matching creatives without exposing storage keys in the client payload.
   const creatives = new Map<string | null, number>();
   const drafts = [...item.versions].reverse().map((v) => {
-    const reference = v.assetKey ?? v.assetUrl;
+    const reference = v.assetDigest ?? v.assetKey ?? v.assetUrl;
     if (!creatives.has(reference)) creatives.set(reference, creatives.size);
     const outcome = versionDecision(v.events);
     return {
@@ -143,15 +152,17 @@ export default async function Detail({
             selected={version.versionNumber}
           />
         )}
-        {current && !reviewer && item.status === "CHANGES_REQUESTED" && (
-          <Link className="primary" href={withQueue(path + "/revise", queue)}>
-            Revise submission
-          </Link>
-        )}
+        {current &&
+          user.role === "SUBMITTER" &&
+          item.status === "CHANGES_REQUESTED" && (
+            <Link className="primary" href={withQueue(path + "/revise", queue)}>
+              Revise submission
+            </Link>
+          )}
       </div>
       <p className="text-sm text-slate-600">
         {products[item.productLine]} · {channels[item.channel]} ·{" "}
-        {item.submitter.name} · Launch {time(item.launchDate)}
+        {item.submitter.name} · Launch <LocalTime date={item.launchDate} />
       </p>
       {query.notice && Object.hasOwn(notices, query.notice) && (
         <p className="mt-4 bg-amber-50 text-amber-900 p-4" role="alert">
@@ -211,7 +222,12 @@ export default async function Detail({
             </div>
             {!writable && (
               <p className="text-sm text-slate-600">
-                {current ? "Review closed" : "Earlier version"} · Read-only
+                {current
+                  ? admin
+                    ? "Administrator view"
+                    : "Review closed"
+                  : "Earlier version"}{" "}
+                · Read-only
               </p>
             )}
             <div className="flex gap-4 flex-wrap text-teal-800 text-sm">
@@ -241,13 +257,45 @@ export default async function Detail({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Open creative{version.assetUrl && " · " + new URL(version.assetUrl).hostname}
+                  Open creative
+                  {version.assetUrl &&
+                    " · " + new URL(version.assetUrl).hostname}
                   {version.assetKey ? " · link expires in 5 min" : ""}
                 </a>
               ) : (
-                <p>Asset unavailable. <RefreshAsset /></p>
+                <p>
+                  Asset unavailable. <RefreshAsset />
+                </p>
               )}
               {version.assetKey && asset && <RefreshAsset />}
+              {version.sourceUrl && (
+                <p className="text-sm">
+                  Snapshot supplied for{" "}
+                  <a
+                    className="underline"
+                    href={version.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {new URL(version.sourceUrl).hostname}
+                  </a>
+                  . Review the saved file.
+                </p>
+              )}
+              {version.assetKey && (
+                <details className="text-sm text-slate-600">
+                  <summary className="cursor-pointer">
+                    {version.scanStatus === "clean"
+                      ? "Scan passed"
+                      : "Unscanned demo file"}{" "}
+                    · File evidence
+                  </summary>
+                  <p className="break-all font-mono text-xs py-2">
+                    SHA-256{" "}
+                    {version.assetDigest ?? "unavailable for legacy file"}
+                  </p>
+                </details>
+              )}
               {version.targetUrl && (
                 <a
                   className="underline"
@@ -268,7 +316,42 @@ export default async function Detail({
             />
           </section>
         </div>
-        <aside className="min-w-0 space-y-5">
+        <aside className="min-w-0 space-y-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:rounded-2xl">
+          {admin &&
+            current &&
+            ["PENDING", "IN_REVIEW"].includes(item.status) && (
+              <form action={action} className="panel p-5 space-y-4">
+                <h2 className="font-bold">Manage assignment</h2>
+                <label>
+                  New reviewer
+                  <select name="reviewer">
+                    {others
+                      .filter((p) => p.id !== item.assigneeId)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Reason for change
+                  <textarea name="reason" required maxLength={2000} />
+                </label>
+                <div className="flex flex-wrap items-center gap-4">
+                  {others.some((p) => p.id !== item.assigneeId) && (
+                    <button name="intent" value="assign" className="primary">
+                      Assign review
+                    </button>
+                  )}
+                  {item.assigneeId && (
+                    <button name="intent" value="release" className="underline">
+                      Return to queue
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
           <section className="panel p-5 space-y-3">
             <p className="text-sm">
               Reviewer ·{" "}
@@ -340,7 +423,7 @@ export default async function Detail({
               <Decisions
                 key={version.id}
                 title={item.title}
-                available={Boolean(asset)}
+                available={Boolean(asset && (sample || version.assetDigest))}
                 number={version.versionNumber}
                 action={action}
                 checks={checklist(item.productLine)}

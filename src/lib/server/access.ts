@@ -1,4 +1,5 @@
 import "server-only";
+import { demoOrg } from "./limits";
 import { pageSize } from "../review/queue";
 import { cache } from "react";
 import { cookies } from "next/headers";
@@ -19,6 +20,7 @@ function database() {
       connectionString: url.href,
       max: process.env.VERCEL ? 2 : 4,
       idleTimeoutMillis: 5000,
+      connectionTimeoutMillis: 5000,
       ...(hosted
         ? {
             ssl: {
@@ -44,9 +46,29 @@ export const requireUser = cache(async () => {
   if (!user) redirect("/login");
   const profile = await db().user.findUnique({
     where: { id: user.id },
-    select: { id: true, name: true, role: true },
+    select: {
+      id: true,
+      name: true,
+      role: true,
+      active: true,
+      organizationId: true,
+      organization: { select: { name: true } },
+    },
   });
-  if (!profile || profile.role === "ADMIN") redirect("/login?error=access");
+  if (!profile?.active) redirect("/login?error=access");
+  if (profile.organizationId === demoOrg) {
+    if (
+      process.env.DEMO_ENABLED !== "true" ||
+      profile.role === "ADMIN" ||
+      user.email?.toLowerCase() !==
+        process.env["DEMO_" + profile.role + "_EMAIL"]?.toLowerCase() ||
+      !user.email
+    )
+      redirect("/login?error=access");
+  } else {
+    const { data } = await auth.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (data?.currentLevel !== "aal2") redirect("/verify");
+  }
   return profile;
 });
 export async function requireRole(role: "SUBMITTER" | "REVIEWER") {
@@ -54,11 +76,12 @@ export async function requireRole(role: "SUBMITTER" | "REVIEWER") {
   if (user.role !== role) notFound();
   return user;
 }
-async function scope() {
+export async function scope() {
   const user = await requireUser();
   return {
     archivedAt: null,
-    ...(user.role === "REVIEWER" ? {} : { submitterId: user.id }),
+    submitter: { organizationId: user.organizationId },
+    ...(user.role === "SUBMITTER" ? { submitterId: user.id } : {}),
   };
 }
 export async function listVisibleSubmissions(
@@ -70,8 +93,12 @@ export async function listVisibleSubmissions(
     skip: (page - 1) * pageSize,
     take: pageSize + 1,
     select: {
-      id: true, title: true, status: true, launchDate: true,
-      channel: true, productLine: true,
+      id: true,
+      title: true,
+      status: true,
+      launchDate: true,
+      channel: true,
+      productLine: true,
       submitter: { select: { name: true } },
       assignee: { select: { name: true } },
       currentVersion: { select: { precheckFlags: true } },
@@ -84,16 +111,28 @@ export async function getRevisionDetails(id: string) {
   const item = await db().submission.findFirst({
     where: { ...(await scope()), id },
     select: {
-      id: true, title: true, status: true, submitterId: true,
-      channel: true, productLine: true, launchDate: true,
+      id: true,
+      title: true,
+      status: true,
+      submitterId: true,
+      channel: true,
+      productLine: true,
+      launchDate: true,
       currentVersion: {
         select: {
-          id: true, versionNumber: true, copyText: true, assetUrl: true, targetUrl: true,
+          id: true,
+          versionNumber: true,
+          copyText: true,
+          assetUrl: true,
+          targetUrl: true,
           comments: {
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             select: { userId: true, id: true, quote: true, body: true },
           },
-          events: { where: { action: "STATUS_CHANGED" }, select: { action: true, metadata: true } },
+          events: {
+            where: { action: "STATUS_CHANGED" },
+            select: { action: true, metadata: true },
+          },
         },
       },
     },
@@ -119,8 +158,11 @@ export async function getVisibleSubmission(id: string, selected?: string) {
     },
   });
   if (!item) notFound();
-  const version = item.versions.find((v) => selected
-    ? String(v.versionNumber) === selected : v.id === item.currentVersionId);
+  const version = item.versions.find((v) =>
+    selected
+      ? String(v.versionNumber) === selected
+      : v.id === item.currentVersionId,
+  );
   if (!version) notFound();
   const comments = await db().comment.findMany({
     where: { versionId: version.id },

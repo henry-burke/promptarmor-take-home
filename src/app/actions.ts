@@ -1,4 +1,8 @@
 "use server";
+import { digest } from "@/lib/server/scanner";
+import { synthetic } from "@/lib/review/intake";
+import { throttleLogin } from "@/lib/server/sign-in";
+import { allowed, demoOrg } from "@/lib/server/limits";
 import { cookies } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
@@ -10,6 +14,7 @@ import { withQueue } from "@/lib/review/navigation";
 import { Status } from "@prisma/client";
 
 export async function login(form: FormData) {
+  await throttleLogin();
   const role = form.get("role");
   if (
     process.env.DEMO_ENABLED !== "true" ||
@@ -25,16 +30,27 @@ export async function login(form: FormData) {
     password,
   });
   if (error || !data.user) redirect("/login?error=login");
-  if (!(await db().user.findFirst({ where: { id: data.user.id, role } }))) {
+  if (
+    !(await db().user.findFirst({
+      where: { id: data.user.id, role, active: true, organizationId: demoOrg },
+    }))
+  ) {
     await client.auth.signOut({ scope: "local" });
     redirect("/login?error=access");
   }
+  (await cookies()).set("cp-draft", crypto.randomUUID(), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: !!process.env.VERCEL,
+    path: "/",
+  });
   redirect("/queue");
 }
 export async function logout() {
   const client = createClient(await cookies());
   const { error } = await client.auth.signOut({ scope: "local" });
   if (error) throw Error("Could not sign out. Please retry.");
+  (await cookies()).delete("cp-draft");
   redirect("/login");
 }
 
@@ -45,6 +61,7 @@ export async function review(
 ) {
   if (typeof queue !== "string") notFound();
   const user = await requireUser();
+  if (!(await allowed(db(), "review", user.id, 90))) redirect("/queue?limit=1");
   const expected = z
     .object({
       id: z.guid(),
@@ -57,14 +74,40 @@ export async function review(
   const path = "/submissions/" + expected.data.id;
   if (user.role === "REVIEWER" && form.get("intent") === "APPROVED") {
     const version = await db().submissionVersion.findFirst({
-      where: { id: expected.data.versionId, submissionId: expected.data.id,
-        submission: { archivedAt: null, assigneeId: user.id, status: "IN_REVIEW" } },
-      select: { assetKey: true, assetUrl: true },
+      where: {
+        id: expected.data.versionId,
+        submissionId: expected.data.id,
+        submission: {
+          submitter: { organizationId: user.organizationId },
+          archivedAt: null,
+          assigneeId: user.id,
+          status: "IN_REVIEW",
+        },
+      },
+      select: {
+        assetKey: true,
+        assetUrl: true,
+        assetDigest: true,
+        scanStatus: true,
+      },
     });
-    if (version && !version.assetUrl) {
-      const info = version.assetKey && await createClient(await cookies())
-        .storage.from("campaign-assets").info(version.assetKey);
-      if (!info || !info.data) redirect(withQueue(path, queue, { notice: "asset" }));
+    if (
+      version &&
+      (user.organizationId !== demoOrg || !synthetic(version.assetUrl ?? ""))
+    ) {
+      const file =
+        version.assetKey &&
+        (await createClient(await cookies())
+          .storage.from("campaign-assets")
+          .download(version.assetKey));
+      if (
+        !file ||
+        !file.data ||
+        (user.organizationId !== demoOrg && version.scanStatus !== "clean") ||
+        digest(new Uint8Array(await file.data.arrayBuffer())) !==
+          version.assetDigest
+      )
+        redirect(withQueue(path, queue, { notice: "asset" }));
     }
   }
   const result = await runWorkflow(db(), user, expected.data, form);

@@ -1,3 +1,4 @@
+import { allowed } from "../src/lib/server/limits";
 import { resubmit } from "../src/lib/server/revision";
 import { throughput, mondayUTC } from "../src/lib/server/metrics";
 import "dotenv/config";
@@ -105,6 +106,55 @@ async function test() {
     }
     const pending = await snapshot();
     assert.equal(await send(author, pending, "claim"), "forbidden");
+    const foreignOrg = crypto.randomUUID(),
+      foreignId = crypto.randomUUID(),
+      adminId = crypto.randomUUID();
+    await owner.query(
+      "INSERT INTO organizations VALUES ($1,'Separate workspace')",
+      [foreignOrg],
+    );
+    await owner.query(
+      `INSERT INTO users (id,email,name,role,"organizationId") VALUES ($1,'foreign@example.com','Foreign','REVIEWER',$2),($3,'admin@example.com','Admin','ADMIN',$4)`,
+      [foreignId, foreignOrg, adminId, actor.organizationId],
+    );
+    const foreign = await db.user.findUniqueOrThrow({
+      where: { id: foreignId },
+    });
+    const manager = await db.user.findUniqueOrThrow({ where: { id: adminId } });
+    assert.equal(await send(foreign, pending, "claim"), "forbidden");
+    assert.equal((await throughput(db, now, foreignOrg)).total, 0);
+    assert.equal(
+      await send(manager, pending, "assign", {
+        reviewer: foreignId,
+        reason: "Cover",
+      }),
+      "invalid",
+    );
+    assert.equal(
+      await send(manager, pending, "assign", {
+        reviewer: actor.id,
+        reason: "Cover",
+      }),
+      "ok",
+    );
+    assert.equal(
+      await send(other, await snapshot(), "release", { reason: "Cover" }),
+      "forbidden",
+    );
+    assert.equal(
+      await send(manager, await snapshot(), "release", { reason: "Cover" }),
+      "ok",
+    );
+    assert.deepEqual(await snapshot(), pending);
+    assert.equal(
+      (
+        await Promise.all(
+          Array.from({ length: 10 }, () => allowed(db, "test", adminId, 3)),
+        )
+      ).filter(Boolean).length,
+      3,
+    );
+    console.log("Workspace isolation, admin override and atomic limits passed");
     const eventCount = await db.auditLog.count();
     await owner.query('UPDATE submissions SET "archivedAt"=now() WHERE id=$1', [
       pending.id,

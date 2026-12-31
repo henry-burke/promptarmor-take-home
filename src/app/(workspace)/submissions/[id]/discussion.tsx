@@ -1,4 +1,5 @@
 "use client";
+import { LocalTime } from "@/app/local-time";
 import type { Flag } from "@/lib/review/rules";
 import { useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -12,7 +13,7 @@ type Note = {
   quote: string | null;
   startOffset: number | null;
   endOffset: number | null;
-  time: string;
+  time: Date;
 };
 type Action = (form: FormData) => Promise<void>;
 function Post({ text }: { text: string }) {
@@ -90,7 +91,9 @@ export function Discussion({
       <div className="space-y-2 text-sm">
         <p className="font-semibold">
           {n.name}{" "}
-          <span className="text-xs font-normal text-slate-500">{n.time}</span>
+          <span className="text-xs font-normal text-slate-500">
+            <LocalTime date={n.time} />
+          </span>
         </p>
         {n.quote && (
           <blockquote className="border-l-2 border-amber-500 pl-3 text-slate-600">
@@ -147,6 +150,27 @@ export function Discussion({
         Discussion ({notes.length})
       </h2>
       {action && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-teal-800 py-2">
+            Attach a quote with the keyboard
+          </summary>
+          <label>
+            Use Shift and the arrow keys to select text
+            <textarea
+              readOnly
+              rows={5}
+              value={copy}
+              onSelect={(e) => {
+                const { selectionStart: start, selectionEnd: end } =
+                  e.currentTarget;
+                const quote = copy.slice(start, end);
+                if (quote.trim()) setSelection({ start, end, quote });
+              }}
+            />
+          </label>
+        </details>
+      )}
+      {action && (
         <form action={action} className="space-y-3">
           <input type="hidden" name="intent" value="comment" />
           {selection ? (
@@ -190,14 +214,14 @@ export function Discussion({
           >
             {note(n)}
             {replies.get(n.id)?.map((reply) => (
-                <div
-                  key={reply.id}
-                  id={"comment-" + reply.id}
-                  className="ml-4 border-l-2 border-teal-100 pl-4 target:bg-teal-50"
-                >
-                  {note(reply)}
-                </div>
-              ))}
+              <div
+                key={reply.id}
+                id={"comment-" + reply.id}
+                className="ml-4 border-l-2 border-teal-100 pl-4 target:bg-teal-50"
+              >
+                {note(reply)}
+              </div>
+            ))}
             {action && (
               <details>
                 <summary className="cursor-pointer text-sm text-teal-800">

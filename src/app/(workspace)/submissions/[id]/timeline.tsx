@@ -1,3 +1,4 @@
+import { LocalTime } from "@/app/local-time";
 import { withQueue } from "@/lib/review/navigation";
 import { eventText } from "@/lib/review/history";
 import type { AuditLog } from "@prisma/client";
@@ -44,7 +45,7 @@ export function Timeline({
                 <strong>{event.actor.name}</strong>{" "}
                 {eventText(event, event.number, people)}
                 <p className="text-xs text-slate-500 mt-1">
-                  {time(event.createdAt)}
+                  <LocalTime date={event.createdAt} /> · {time(event.createdAt)}
                 </p>
                 {m.reason && (
                   <p className="mt-2 whitespace-pre-wrap">

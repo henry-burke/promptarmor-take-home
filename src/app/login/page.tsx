@@ -1,11 +1,13 @@
 import { ArrowRight, ScanSearch, Send } from "lucide-react";
 import { Brand } from "../ui";
+import { personalLogin } from "../account";
 import { login } from "../actions";
 export default async function Login({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  const { error } = await searchParams;
   return (
     <main className="min-h-screen grid place-items-center bg-[#0b2931] px-5 text-white">
       <div className="w-full max-w-lg space-y-8">
@@ -16,11 +18,15 @@ export default async function Login({
             Compliance workspace
           </h1>
           <p className="mt-2 mb-7 text-slate-600">
-            Choose a demo role to continue.
+            {process.env.DEMO_ENABLED === "true"
+              ? "Sign in with your organization account or try a demo role."
+              : "Sign in with your organization account."}
           </p>
-          {(await searchParams).error && (
+          {error && (
             <p role="alert" className="text-red-800 mb-4">
-              Unable to access this workspace. Please try again.
+              {error === "limit"
+                ? "Too many attempts. Wait one minute."
+                : "Unable to access this workspace. Please try again."}
             </p>
           )}
           {process.env.DEMO_ENABLED === "true" ? (
@@ -59,9 +65,40 @@ export default async function Login({
           ) : (
             <p>Demo sign-in is disabled.</p>
           )}
+          <details
+            open={process.env.DEMO_ENABLED !== "true"}
+            className="mt-5 border-t border-slate-200 pt-4"
+          >
+            <summary className="cursor-pointer font-semibold text-teal-800">
+              Organization sign-in
+            </summary>
+            <form action={personalLogin} className="mt-4 space-y-4">
+              <label>
+                Email
+                <input
+                  required
+                  type="email"
+                  autoComplete="username"
+                  name="email"
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  required
+                  type="password"
+                  autoComplete="current-password"
+                  name="password"
+                />
+              </label>
+              <button className="primary">Continue</button>
+            </form>
+          </details>
         </section>
         <p className="text-sm text-slate-300">
-          Shared demo accounts · Use fictional campaign data only
+          {process.env.DEMO_ENABLED === "true"
+            ? "Shared demo accounts · Use fictional campaign data only"
+            : "Access is by invitation only."}
         </p>
       </div>
     </main>
