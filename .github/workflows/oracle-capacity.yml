@@ -10,7 +10,7 @@ jobs:
   check:
     if: github.repository == 'henry-burke/promptarmor-take-home' && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public' && vars.SCANNER_DEPLOYED != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -19,9 +19,19 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/oci"
           "$RUNNER_TEMP/oci/bin/pip" install --no-cache-dir oci==2.195.1
       - run: '"$RUNNER_TEMP/oci/bin/python" scripts/oracle-capacity.py'
+        id: scanner
         env:
+          LAUNCH: ${{ vars.SCANNER_LAUNCH }}
+          COMPARTMENT: ${{ secrets.OCI_SCANNER_COMPARTMENT }}
+          SUBNET: ${{ secrets.OCI_SCANNER_SUBNET }}
+          ACTIVATION: ${{ secrets.SCANNER_ACTIVATION }}
           KEY: ${{ secrets.OCI_CAPACITY_KEY }}
           USER_ID: ${{ secrets.OCI_CAPACITY_USER }}
           TENANCY: ${{ secrets.OCI_CAPACITY_TENANCY }}
           FINGERPRINT: ${{ secrets.OCI_CAPACITY_FINGERPRINT }}
           AD_PREFIX: ${{ secrets.OCI_CAPACITY_AD_PREFIX }}
+      - name: Confirm live demo roles after activation
+        if: steps.scanner.outputs.verified == 'true'
+        run: node scripts/check-demo.mjs
+        env:
+          TEST_ORIGIN: https://promptarmor-take-home.vercel.app

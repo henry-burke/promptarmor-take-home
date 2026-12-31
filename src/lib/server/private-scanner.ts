@@ -7,6 +7,7 @@ export function privateScan(
   token: string,
   ca: string,
   bytes: Uint8Array,
+  servername?: string,
 ) {
   return new Promise<Response>((resolve, reject) => {
     const req = request(
@@ -14,6 +15,7 @@ export function privateScan(
       {
         method: "POST",
         ca,
+        servername,
         rejectUnauthorized: true,
         signal: AbortSignal.timeout(12000),
         headers: {
