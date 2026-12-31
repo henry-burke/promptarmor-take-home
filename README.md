@@ -113,6 +113,8 @@ The runtime database role can append history but cannot update or delete version
 
 **Asset handling.** For the demo, `https://example.com/` and `https://example.com/revised` render a synthetic email, partner landing page, display ad or sponsored post using the selected version’s exact copy. Artwork and calls to action are illustrative. The app never loads the placeholder URL. Uploaded PNGs and JPEGs have expandable previews that use the same private signed link as the original. PDFs and external creatives open separately. Other creative URLs require a submitter-provided file snapshot. Approval verifies the stored bytes against the saved SHA-256 digest. The source URL can change independently. PNG, JPEG and PDF uploads up to 5 MiB use private object paths and five-minute signed links. Files over 4 MiB upload directly to Storage to stay within Vercel request limits. The server verifies the owner’s path, file signature and size. A failed database write can leave an unreferenced object.
 
+**Malware scanning.** ClamAV integration is implemented with automated infrastructure provisioning, secure scanner registration, and clean-file and EICAR verification. GitHub Actions retries deployment every three hours while awaiting Oracle Always Free capacity. Once activated, scanner outages block file uploads by design.
+
 ## Continuous integration
 
 [![CI](https://github.com/henry-burke/promptarmor-take-home/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/henry-burke/promptarmor-take-home/actions/workflows/ci.yml)
