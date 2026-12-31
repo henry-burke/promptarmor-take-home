@@ -28,6 +28,7 @@
     "embedded-postgres": "19.0.0-beta.20",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
+    "playwright-core": "^1.66.1",
     "prisma": "^7.10.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.18",
@@ -45,6 +46,7 @@
     "db:seed": "prisma db seed",
     "db:check": "node scripts/check-db.mjs",
     "test": "vitest run",
+    "test:lifecycle": "node scripts/check-lifecycle.mjs",
     "test:workflow": "tsx scripts/check-workflow.ts"
   }
 }

@@ -6,9 +6,15 @@ ClearPath helps compliance reviewers decide which financial campaigns need atten
 
 Choose **Affiliate Marketer** to submit a campaign or **Compliance Reviewer** to work the queue. No credentials are required. Use separate browser profiles to keep both roles open, or sign out to switch. Everyone shares these demo accounts, so use fictional data only.
 
-**Short on time?** Sign in first, then open the completed [Spring Rewards review](https://promptarmor-take-home.vercel.app/submissions/8ebf975f-748b-4115-bd83-a617d9cfdaf7). Select **Compare versions** to see the removed guarantee and resolved warning. Close the comparison and expand the final **Decision record**.
+## Inspect a completed review
 
-## Two-minute walkthrough
+1. [Sign in](https://promptarmor-take-home.vercel.app/login) as **Compliance Reviewer**. The default queue shows open work. Select **All statuses** and **Apply** to find the approved campaign, or open [Spring Rewards · Card launch](https://promptarmor-take-home.vercel.app/submissions/8ebf975f-748b-4115-bd83-a617d9cfdaf7) after signing in.
+2. Choose **Compare versions**. “Guaranteed approval” became “Apply” while the 19.9% APR stayed the same. The guarantee warning cleared.
+3. Close the comparison and select **v1** to read the original comment. Expand the last **Decision record** in the audit timeline to see what the reviewer checked before approving v2.
+
+This example keeps the ruleset used at submission. New campaigns use the [updated pre-checks](#product-decisions).
+
+## Try the workflow with both roles
 
 1. **Submit as the affiliate.** Choose **New submission**. Give the campaign a distinctive title, select **Credit Card** and **Email**, and set tomorrow’s launch time. Use `https://example.com/` as a placeholder creative link. Paste the copy below and submit. Expect one warning.
 
@@ -28,11 +34,11 @@ Choose **Affiliate Marketer** to submit a campaign or **Compliance Reviewer** to
 
 ![Review queue with six campaigns, launch urgency, assignments and flag counts](docs/screenshots/queue.png)
 
-**Review workspace.** Open **Spring Rewards Email** and select **Expand creative** to inspect the email alongside the saved campaign copy. Press Escape to return to the review without losing an unfinished comment or checklist selection.
+**Review workspace.** In **Spring Rewards · Card launch**, v1 shows the original email, the flagged claim and the reviewer’s comment. Select **Expand creative** for a larger preview and press Escape to return.
 
 ![Spring Rewards email preview with the saved v1 copy and approval guarantee finding](docs/screenshots/review.png)
 
-**Version comparison**
+**Version comparison.** The reviewer can confirm the requested edit and check for new warnings.
 
 ![Version comparison showing the removed approval guarantee, its replacement and the resolved warning](docs/screenshots/comparison.png)
 
@@ -85,7 +91,7 @@ One Next.js App Router application runs on Vercel. React and Tailwind render the
 | Comment or reply | Owner or reviewer | Current open version, status unchanged |
 | Request changes | Assigned reviewer | In Review → Changes Requested, reason required |
 | Resubmit | Owner | Changes Requested → Pending, next version |
-| Approve or reject | Assigned reviewer | In Review → Approved or Rejected, reason required for rejection |
+| Approve or reject | Assigned reviewer | In Review → Approved or Rejected. A reason is required for rejection and for approval with high-severity findings. |
 
 ### Five-model data design
 
@@ -175,6 +181,19 @@ export TEST_ORIGIN=https://your-isolated-qa-host.example
 node scripts/check-auth.mjs
 node scripts/check-intake.mjs
 ```
+
+For a [browser walkthrough](scripts/check-lifecycle.mjs), use installed Google Chrome and a local server connected to a disposable QA database with both demo accounts. Verify the database target before running this command. A local server can still use a hosted database through `.env.local`. The test creates one campaign and its history, and leaves it approved.
+
+```sh
+# First terminal, with the isolated QA environment configured
+pnpm build
+pnpm start -H 127.0.0.1 -p 3130
+
+# Second terminal
+QA_ORIGIN=http://127.0.0.1:3130 pnpm test:lifecycle
+```
+
+The test uses separate browser sessions for both roles and checks intake, queue filters, an anchored comment, a change request, resubmission, comparison, approval and the audit record. It runs separately from CI because it uses Supabase Auth.
 
 For local smoke tests, omit `TEST_ORIGIN` and start the configured production build with `pnpm start -H 127.0.0.1 -p 3124`.
 
