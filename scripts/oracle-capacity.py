@@ -123,7 +123,7 @@ def main():
             require(active is False, "Registered scanner missing")
             stage = "checking boot volumes"
             for ad in domains:
-                require(not page(block.list_boot_volumes, ad, c).data, "Existing boot volume")
+                require(not page(block.list_boot_volumes, availability_domain=ad, compartment_id=c).data, "Existing boot volume")
             stage = "checking limits"
             check_limits(limits, config["tenancy"])
             stage = "selecting Ubuntu ARM image"

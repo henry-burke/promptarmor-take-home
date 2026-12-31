@@ -1,4 +1,4 @@
-import { browser, form } from "./scripts/session.mjs";
+import { browser, form } from "./session.mjs";
 import assert from "node:assert/strict";
 for (const role of ["SUBMITTER", "REVIEWER"]) {
   const client = browser();
