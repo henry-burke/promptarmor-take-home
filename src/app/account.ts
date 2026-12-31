@@ -7,6 +7,7 @@ import { allowed, demoOrg } from "@/lib/server/limits";
 
 import { throttleLogin } from "@/lib/server/sign-in";
 export async function personalLogin(form: FormData) {
+  if (process.env.DEMO_ENABLED === "true") redirect("/login");
   await throttleLogin();
   const email = String(form.get("email") ?? "")
     .trim()
@@ -39,6 +40,7 @@ export async function personalLogin(form: FormData) {
 }
 
 export async function verify(form: FormData) {
+  if (process.env.DEMO_ENABLED === "true") redirect("/login");
   const auth = createClient(await cookies()).auth;
   const {
     data: { user },

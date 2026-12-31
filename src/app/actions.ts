@@ -1,10 +1,16 @@
 "use server";
 import { digest } from "@/lib/server/scanner";
 import { synthetic } from "@/lib/review/intake";
-import { demoLogin } from "@/lib/server/demo-login";
+import {
+  issue,
+  revoke,
+  sessionCookie,
+  demoEnabled,
+} from "@/lib/server/demo-session";
+import { assetStorage } from "@/lib/server/asset-storage";
 import { throttleLogin } from "@/lib/server/sign-in";
 import { allowed, demoOrg } from "@/lib/server/limits";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { db, requireUser } from "@/lib/server/access";
@@ -22,56 +28,51 @@ export async function login(form: FormData) {
     (role !== "REVIEWER" && role !== "SUBMITTER")
   )
     redirect("/login?error=access");
-  const email = process.env["DEMO_" + role + "_EMAIL"],
-    password = process.env["DEMO_" + role + "_PASSWORD"];
-  if (!email || !password) redirect("/login?error=config");
-  let providerStatus = 0;
-  const client = createClient(await cookies(), (status) => {
-    providerStatus = status;
-  });
-  const requestId =
-    (await headers())
-      .get("x-vercel-id")
-      ?.match(/^[a-zA-Z0-9:_-]{1,120}$/)?.[0] ?? crypto.randomUUID();
-  const result = await demoLogin(async () => {
-    providerStatus = 0;
-    const { data, error } = await client.auth.signInWithPassword({
-      email,
-      password,
-    });
-    // The SDK can discard the HTTP status on non-JSON error responses.
-    return {
-      data,
-      error: error && {
-        status: error.status || providerStatus,
-        name: error.name,
-        code: error.code,
-      },
-    };
-  }, requestId);
-  if ("failure" in result) redirect("/login?error=" + result.failure);
-  if (
-    !(await db().user.findFirst({
-      where: { id: result.id, role, active: true, organizationId: demoOrg },
-    }))
-  ) {
-    await client.auth.signOut({ scope: "local" });
-    redirect("/login?error=access");
-  }
-  (await cookies()).set("cp-draft", crypto.randomUUID(), {
+  const jar = await cookies();
+  const token = await issue(db(), role, jar.get(sessionCookie)?.value);
+  if (!token) redirect("/login?error=access");
+  jar.set(sessionCookie, token, {
     httpOnly: true,
-    sameSite: "lax",
     secure: !!process.env.VERCEL,
+    sameSite: "lax",
     path: "/",
+    maxAge: 7200,
   });
   redirect("/queue");
 }
 export async function logout() {
-  const client = createClient(await cookies());
-  const { error } = await client.auth.signOut({ scope: "local" });
-  if (error) throw Error("Could not sign out. Please retry.");
-  (await cookies()).delete("cp-draft");
+  const jar = await cookies();
+  if (demoEnabled()) {
+    await revoke(db(), jar.get(sessionCookie)?.value);
+    jar.set(sessionCookie, "", {
+      maxAge: 0,
+      secure: !!process.env.VERCEL,
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+    });
+  } else {
+    const { error } = await createClient(jar).auth.signOut({ scope: "local" });
+    if (error) throw Error("Could not sign out. Please retry.");
+  }
+  jar.delete("cp-draft");
   redirect("/login");
+}
+
+export async function prepareDemoUpload() {
+  const user = await requireUser();
+  if (
+    user.organizationId !== demoOrg ||
+    user.role !== "SUBMITTER" ||
+    !(await allowed(db(), "upload", user.id, 30))
+  )
+    return null;
+  const storage = await assetStorage(user);
+  if (!storage) return null;
+  const uploadId = crypto.randomUUID();
+  const path = user.id + "/" + uploadId;
+  const { data } = await storage.createSignedUploadUrl(path, { upsert: false });
+  return data ? { path, uploadId, token: data.token } : null;
 }
 
 export async function review(
@@ -117,9 +118,7 @@ export async function review(
     ) {
       const file =
         version.assetKey &&
-        (await createClient(await cookies())
-          .storage.from("campaign-assets")
-          .download(version.assetKey));
+        (await (await assetStorage(user))?.download(version.assetKey));
       if (
         !file ||
         !file.data ||

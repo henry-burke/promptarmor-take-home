@@ -12,7 +12,7 @@ Privately include the affected version or deployment, role, expected and observe
 
 | Boundary | Enforcement and limits |
 | --- | --- |
-| Session | [Demo login](src/app/actions.ts) requires `DEMO_ENABLED=true` and checks the Auth identity against its stored role. [Server access checks](src/lib/server/access.ts) verify the Supabase user and look up the application profile. Unlinked and inactive profiles are denied. Named accounts require a verified second factor. Disabling demo mode denies further app access, but revoke Supabase sessions separately. |
+| Session | [Public demo sessions](src/lib/server/demo-session.ts) require `DEMO_ENABLED=true`. A two-hour HttpOnly cookie maps to a token hash in Postgres. Each request checks the configured UUID, email, role, demo organization and account status. Sign-out revokes the session. Private file operations use the corresponding Supabase identity on demand. Named accounts require Supabase Auth and a verified second factor. |
 | Campaign access | Submitters see their own unarchived submissions. Reviewers and administrators see their own organization’s unarchived queue. [Intake](src/app/api/submissions/route.ts) checks the Origin scheme and host against the request scheme and Host, requires a submitter and validates input. [Revisions](src/lib/server/revision.ts) require ownership, a matching current version and a change request. |
 | Decisions | The [workflow transaction](src/lib/server/workflow.ts) verifies the current version, status and assignment. Only the assigned reviewer can decide an in-review campaign. Approval requires the checklist, acknowledgement of any flags and a reason for remaining high-severity findings. A failed audit write rolls back the decision. The rules are illustrative and reviewers can still make mistakes. |
 | Database | [Migrations](prisma/migrations) restrict direct client access and grant the server role broad row access. The application enforces ownership. The runtime can insert and read versions, comments and audit events, but cannot update or delete them. A privileged database administrator can alter history. Demo audit events identify the shared account. |
@@ -31,7 +31,7 @@ The intake endpoint checks file signatures, MIME types and a 5 MiB limit for PNG
 
 ## If access or data may have leaked
 
-1. Restrict access to the affected deployment, disable new demo logins and revoke affected sessions in Supabase. Restrict the affected storage object if a signed URL was exposed.
+1. Restrict access to the affected deployment, disable demo mode, delete affected demo_sessions rows and revoke affected Supabase sessions. Restrict the affected storage object if a signed URL was exposed.
 2. Rotate any exposed credentials at their issuer, update the scoped environment variables and redeploy. Removing a committed secret from the latest revision alone leaves it in history.
 3. Preserve relevant timestamps and redacted evidence. Review Auth, database, storage and deployment logs for affected records and access. Avoid copying sensitive payloads into tickets.
 4. Verify role isolation, history permissions and private file access in QA before reopening the demo. Document the fix and notify affected parties through a private channel.

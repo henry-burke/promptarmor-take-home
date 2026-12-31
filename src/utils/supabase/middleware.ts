@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { url, key } from "./config";
 
 export async function updateSession(request: NextRequest) {
+  if (process.env.DEMO_ENABLED === "true")
+    return NextResponse.next({ request });
   let response = NextResponse.next({ request });
   const supabase = createServerClient(url!, key!, {
     cookies: {

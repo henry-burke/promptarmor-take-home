@@ -1,8 +1,6 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { z } from "zod";
 import { db, requireRole } from "./access";
-import { demoOrg } from "./limits";
 
 export const draftFields = z.object({
   title: z.string().max(140).optional(),
@@ -21,16 +19,7 @@ export async function draftKey(version: string) {
   const user = await requireRole("SUBMITTER");
   if (version !== "new" && !z.guid().safeParse(version).success)
     throw Error("Invalid draft");
-  const session =
-    user.organizationId === demoOrg
-      ? (await cookies()).get("cp-draft")?.value
-      : "account";
-  if (
-    !session ||
-    (user.organizationId === demoOrg && !z.uuid().safeParse(session).success)
-  )
-    return null;
-  return { owner: user.id, scope: session + ":" + version };
+  return { owner: user.id, scope: user.draftScope + ":" + version };
 }
 export async function readDraft(version: string) {
   const key = await draftKey(version);

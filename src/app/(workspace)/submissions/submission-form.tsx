@@ -1,4 +1,5 @@
 "use client";
+import { prepareDemoUpload } from "@/app/actions";
 import { saveDraft, discardDraft } from "@/app/draft";
 import type { DraftFields } from "@/lib/server/drafts";
 import { withQueue } from "@/lib/review/navigation";
@@ -154,20 +155,29 @@ export function SubmissionForm({
         }
         const { createClient } = await import("@/utils/supabase/client");
         const client = createClient();
-        const {
-          data: { user },
-        } = await client.auth.getUser();
-        if (!user) {
+        const storage = client.storage.from("campaign-assets");
+        const ticket = demo ? await prepareDemoUpload() : null;
+        if (demo && !ticket) {
+          setError(
+            "File storage is temporarily unavailable. Please retry later.",
+          );
+          setBusy(false);
+          return;
+        }
+        const uploadId = ticket?.uploadId ?? crypto.randomUUID();
+        const user = ticket ? null : (await client.auth.getUser()).data.user;
+        if (!ticket && !user) {
           router.push("/login");
           return;
         }
-        const uploadId = crypto.randomUUID();
-        const { error } = await client.storage
-          .from("campaign-assets")
-          .upload(user.id + "/" + uploadId, asset, {
-            contentType: asset.type,
-            upsert: false,
-          });
+        const { error } = ticket
+          ? await storage.uploadToSignedUrl(ticket.path, ticket.token, asset, {
+              contentType: asset.type,
+            })
+          : await storage.upload(user!.id + "/" + uploadId, asset, {
+              contentType: asset.type,
+              upsert: false,
+            });
         if (error) {
           setError("Upload failed. Retry or use an HTTPS link.");
           setBusy(false);

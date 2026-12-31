@@ -76,7 +76,7 @@ Archived QA campaigns are excluded from both queues and all metrics. Returning f
 
 ## Architecture
 
-One Next.js App Router application runs on Vercel. React and Tailwind render the workspace. Supabase Auth supplies the session, Prisma talks to Postgres and private Supabase Storage holds uploaded creatives.
+One Next.js App Router application runs on Vercel. React and Tailwind render the workspace. Supabase Auth handles named users, public demo sessions live in Postgres, Prisma talks to Postgres and private Supabase Storage holds uploaded creatives.
 
 | Path | Responsibility |
 | --- | --- |
@@ -178,7 +178,7 @@ Open [localhost:3000/login](http://localhost:3000/login) and choose either demo 
 <details>
 <summary><strong>Deploy and verify on Vercel</strong></summary>
 
-Choose the Next.js preset and Node 24. Set the two public Supabase values, restricted `DATABASE_URL` using the transaction pooler on port 6543, `SUPABASE_DB_CA` with the PEM contents, `DEMO_ENABLED=true` and both demo email/password pairs. Keep `DIRECT_URL` and provisioning IDs off Vercel. Run migrations and seeding separately. The build generates Prisma Client and compiles Next.js.
+Choose the Next.js preset and Node 24. Set the two public Supabase values, restricted `DATABASE_URL` using the transaction pooler on port 6543, `SUPABASE_DB_CA` with the PEM contents, `DEMO_ENABLED=true` and both demo UUID, email and password sets from the local configuration. Keep `DIRECT_URL` off Vercel. Run migrations and seeding separately. The build generates Prisma Client and compiles Next.js.
 
 To check both roles without changing campaign data, run `TEST_ORIGIN=https://promptarmor-take-home.vercel.app node scripts/check-demo.mjs`.
 
@@ -201,7 +201,7 @@ pnpm start -H 127.0.0.1 -p 3130
 QA_ORIGIN=http://127.0.0.1:3130 pnpm test:lifecycle
 ```
 
-The test uses separate browser sessions for both roles and checks intake, queue filters, an anchored comment, a change request, resubmission, comparison, approval and the audit record. It runs separately from CI because it uses Supabase Auth.
+The test uses separate browser sessions for both roles and checks intake, queue filters, an anchored comment, a change request, resubmission, comparison, approval and the audit record. It runs separately from CI because it writes campaign data.
 
 For the same checks against a local QA build, omit `TEST_ORIGIN` and start the server on port 3124.
 

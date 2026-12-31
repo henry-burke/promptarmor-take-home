@@ -12,6 +12,7 @@ export default async function Verify({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  if (process.env.DEMO_ENABLED === "true") redirect("/login");
   const auth = createClient(await cookies()).auth;
   const {
     data: { user },
@@ -53,6 +54,7 @@ export default async function Verify({
   );
 }
 function Code({ id }: { id: string }) {
+  if (process.env.DEMO_ENABLED === "true") redirect("/login");
   return (
     <>
       <input type="hidden" name="factorId" value={id} />

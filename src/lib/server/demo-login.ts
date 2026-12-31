@@ -25,7 +25,7 @@ export async function demoLogin(
       status === 429 ? "limit" : transient ? "temporary" : "login";
     console.warn(
       JSON.stringify({
-        event: "demo_login_failed",
+        event: "demo_storage_auth_failed",
         requestId,
         attempt: n,
         status,

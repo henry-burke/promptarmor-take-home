@@ -1,4 +1,5 @@
 import "server-only";
+import { demoEnabled, resolveDemo, sessionCookie } from "./demo-session";
 import { demoOrg } from "./limits";
 import { pageSize } from "../review/queue";
 import { cache } from "react";
@@ -39,10 +40,13 @@ export function db() {
 }
 
 export const requireUser = cache(async () => {
-  const auth = createClient(await cookies());
-  const {
-    data: { user },
-  } = await auth.auth.getUser();
+  const jar = await cookies();
+  const demo = demoEnabled();
+  const auth = demo ? null : createClient(jar);
+  const session = demo
+    ? await resolveDemo(db(), jar.get(sessionCookie)?.value)
+    : null;
+  const user = session ?? (await auth?.auth.getUser())?.data.user;
   if (!user) redirect("/login");
   const profile = await db().user.findUnique({
     where: { id: user.id },
@@ -56,20 +60,16 @@ export const requireUser = cache(async () => {
     },
   });
   if (!profile?.active) redirect("/login?error=access");
-  if (profile.organizationId === demoOrg) {
-    if (
-      process.env.DEMO_ENABLED !== "true" ||
-      profile.role === "ADMIN" ||
-      user.email?.toLowerCase() !==
-        process.env["DEMO_" + profile.role + "_EMAIL"]?.toLowerCase() ||
-      !user.email
-    )
+  if (session) {
+    if (profile.organizationId !== demoOrg || profile.role !== session.role)
       redirect("/login?error=access");
-  } else {
-    const { data } = await auth.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (data?.currentLevel !== "aal2") redirect("/verify");
+    return { ...profile, draftScope: session.draft };
   }
-  return profile;
+  if (!auth || profile.organizationId === demoOrg)
+    redirect("/login?error=access");
+  const { data } = await auth.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (data?.currentLevel !== "aal2") redirect("/verify");
+  return { ...profile, draftScope: "account" };
 });
 export async function requireRole(role: "SUBMITTER" | "REVIEWER") {
   const user = await requireUser();

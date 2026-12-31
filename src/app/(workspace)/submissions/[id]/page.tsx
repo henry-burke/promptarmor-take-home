@@ -5,8 +5,7 @@ import { Sample } from "./sample";
 import { Comparison } from "./comparison";
 import { queueQuery, withQueue } from "@/lib/review/navigation";
 import { versionDecision } from "@/lib/review/history";
-import { cookies } from "next/headers";
-import { createClient } from "@/utils/supabase/server";
+import { assetStorage } from "@/lib/server/asset-storage";
 import { checklist, type Flag } from "@/lib/review/rules";
 import { products, channels, synthetic } from "@/lib/review/intake";
 import Link from "next/link";
@@ -68,16 +67,16 @@ export default async function Detail({
   let asset: string | null | undefined = version.assetUrl;
   let image = false;
   if (version.assetKey) {
-    const storage = createClient(await cookies()).storage.from(
-      "campaign-assets",
-    );
-    const [signed, info] = await Promise.all([
-      storage.createSignedUrl(version.assetKey, 300),
-      storage.info(version.assetKey),
-    ]);
-    asset = signed.data?.signedUrl;
-    const mime = info.data?.contentType;
-    image = mime === "image/png" || mime === "image/jpeg";
+    const storage = await assetStorage(user);
+    if (storage) {
+      const [signed, info] = await Promise.all([
+        storage.createSignedUrl(version.assetKey, 300),
+        storage.info(version.assetKey),
+      ]);
+      asset = signed.data?.signedUrl;
+      const mime = info.data?.contentType;
+      image = mime === "image/png" || mime === "image/jpeg";
+    }
   }
   const sample =
     user.organizationId === demoOrg &&

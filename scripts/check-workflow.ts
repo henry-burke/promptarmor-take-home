@@ -1,6 +1,7 @@
 import { allowed } from "../src/lib/server/limits";
 import { resubmit } from "../src/lib/server/revision";
 import { throughput, mondayUTC } from "../src/lib/server/metrics";
+import { issue, resolveDemo, revoke } from "../src/lib/server/demo-session";
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -82,6 +83,35 @@ async function test() {
     const outsider = await db.user.findUniqueOrThrow({
       where: { email: "sam@example.com" },
     });
+    Object.assign(process.env, {
+      DEMO_ENABLED: "true",
+      DEMO_REVIEWER_ID: actor.id,
+      DEMO_REVIEWER_EMAIL: actor.email,
+      DEMO_SUBMITTER_ID: author.id,
+      DEMO_SUBMITTER_EMAIL: author.email,
+    });
+    assert.equal(await issue(db, "ADMIN"), null);
+    const a = await issue(db, "SUBMITTER");
+    assert.ok(a);
+    const b = await issue(db, "SUBMITTER");
+    assert.ok(b);
+    const person = await resolveDemo(db, a);
+    assert.equal(person?.id, author.id);
+    assert.notEqual(person?.draft, (await resolveDemo(db, b))?.draft);
+    const r = await issue(db, "REVIEWER", a);
+    assert.ok(r);
+    assert.equal(await resolveDemo(db, a), null);
+    assert.equal((await resolveDemo(db, r))?.id, actor.id);
+    await owner.query("UPDATE users SET active=false WHERE id=$1", [actor.id]);
+    assert.equal(await resolveDemo(db, r), null);
+    assert.equal(await issue(db, "REVIEWER"), null);
+    await owner.query("UPDATE users SET active=true WHERE id=$1", [actor.id]);
+    await revoke(db, r);
+    assert.equal(await resolveDemo(db, r), null);
+    await owner.query(
+      "UPDATE demo_sessions SET expires=now()-interval '1 second'",
+    );
+    assert.equal(await resolveDemo(db, b), null);
     async function snapshot(
       title = "First home prequalification",
     ): Promise<Snapshot> {

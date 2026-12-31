@@ -3,9 +3,8 @@ import { digest, inspectUpload } from "@/lib/server/scanner";
 import { allowed, demoOrg } from "@/lib/server/limits";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { cookies } from "next/headers";
 import { db, requireRole } from "@/lib/server/access";
-import { createClient } from "@/utils/supabase/server";
+import { assetStorage } from "@/lib/server/asset-storage";
 import { checkCopy, rulesetId } from "@/lib/review/rules";
 import {
   synthetic,
@@ -98,9 +97,13 @@ export async function POST(request: Request) {
   if (uploadId) {
     // Derive the owner path from the authenticated session, never from form data.
     assetKey = user.id + "/" + uploadId;
-    const { data: blob, error } = await createClient(await cookies())
-      .storage.from("campaign-assets")
-      .download(assetKey);
+    const storage = await assetStorage(user);
+    if (!storage)
+      return fail(
+        "File storage is temporarily unavailable. Please retry later.",
+        503,
+      );
+    const { data: blob, error } = await storage.download(assetKey);
     if (error || !blob)
       return fail("Could not verify your upload. Please retry.");
     const type = fileType(new Uint8Array(await blob.slice(0, 8).arrayBuffer()));
@@ -166,9 +169,12 @@ export async function POST(request: Request) {
   const assetDigest = bytes ? digest(bytes) : null;
   if (upload && bytes) {
     assetKey = user.id + "/" + crypto.randomUUID();
-    const storage = createClient(await cookies()).storage.from(
-      "campaign-assets",
-    );
+    const storage = await assetStorage(user);
+    if (!storage)
+      return fail(
+        "File storage is temporarily unavailable. Please retry later.",
+        503,
+      );
     const { error } = await storage.upload(assetKey, bytes, {
       contentType: upload.type,
       upsert: false,
