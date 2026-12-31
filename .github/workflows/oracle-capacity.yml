@@ -1,0 +1,27 @@
+name: Oracle Always Free capacity
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 */3 * * *'
+permissions:
+  contents: read
+concurrency: oracle-capacity
+jobs:
+  check:
+    if: github.repository == 'henry-burke/promptarmor-take-home' && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public' && vars.SCANNER_DEPLOYED != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/oci"
+          "$RUNNER_TEMP/oci/bin/pip" install --no-cache-dir oci==2.195.1
+      - run: '"$RUNNER_TEMP/oci/bin/python" scripts/oracle-capacity.py'
+        env:
+          KEY: ${{ secrets.OCI_CAPACITY_KEY }}
+          USER_ID: ${{ secrets.OCI_CAPACITY_USER }}
+          TENANCY: ${{ secrets.OCI_CAPACITY_TENANCY }}
+          FINGERPRINT: ${{ secrets.OCI_CAPACITY_FINGERPRINT }}
+          AD_PREFIX: ${{ secrets.OCI_CAPACITY_AD_PREFIX }}
