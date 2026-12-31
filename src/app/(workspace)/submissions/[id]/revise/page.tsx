@@ -1,7 +1,7 @@
 import { queueQuery, withQueue } from "@/lib/review/navigation";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { getVisibleSubmission, requireRole } from "@/lib/server/access";
+import { redirect } from "next/navigation";
+import { getRevisionDetails, requireRole } from "@/lib/server/access";
 import { products, channels } from "@/lib/review/intake";
 import { SubmissionForm } from "../../submission-form";
 import { time } from "../timeline";
@@ -14,12 +14,11 @@ export default async function Revise({
   params: Promise<{ id: string }>;
 }) {
   await requireRole("SUBMITTER");
-  const item = await getVisibleSubmission((await params).id);
+  const item = await getRevisionDetails((await params).id);
   const queue = queueQuery(await searchParams);
   const path = "/submissions/" + item.id;
   if (item.status !== "CHANGES_REQUESTED") redirect(withQueue(path, queue));
-  const version = item.versions.find((v) => v.id === item.currentVersionId);
-  if (!version) notFound();
+  const version = item.selected;
   const event = version.events.find(
     (e) =>
       e.action === "STATUS_CHANGED" &&

@@ -33,6 +33,7 @@ export async function runWorkflow(
   expected: Snapshot,
   form: FormData,
 ) {
+  if (form.getAll("intent").length !== 1) return "invalid";
   const parsed = input.safeParse(Object.fromEntries(form));
   if (!parsed.success) return "invalid";
   const data = parsed.data;

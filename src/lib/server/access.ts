@@ -1,4 +1,5 @@
 import "server-only";
+import { pageSize } from "../review/queue";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect, notFound } from "next/navigation";
@@ -62,36 +63,69 @@ async function scope() {
 }
 export async function listVisibleSubmissions(
   where: import("@prisma/client").Prisma.SubmissionWhereInput,
+  page: number,
 ) {
   return db().submission.findMany({
     where: { AND: [await scope(), where] },
-    include: {
-      submitter: true,
-      assignee: true,
+    skip: (page - 1) * pageSize,
+    take: pageSize + 1,
+    select: {
+      id: true, title: true, status: true, launchDate: true,
+      channel: true, productLine: true,
+      submitter: { select: { name: true } },
+      assignee: { select: { name: true } },
       currentVersion: { select: { precheckFlags: true } },
     },
     orderBy: [{ launchDate: "asc" }, { id: "asc" }],
   });
 }
-export async function getVisibleSubmission(id: string) {
+export async function getRevisionDetails(id: string) {
   if (!z.guid().safeParse(id).success) notFound();
   const item = await db().submission.findFirst({
     where: { ...(await scope()), id },
+    select: {
+      id: true, title: true, status: true, submitterId: true,
+      channel: true, productLine: true, launchDate: true,
+      currentVersion: {
+        select: {
+          id: true, versionNumber: true, copyText: true, assetUrl: true, targetUrl: true,
+          comments: {
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { userId: true, id: true, quote: true, body: true },
+          },
+          events: { where: { action: "STATUS_CHANGED" }, select: { action: true, metadata: true } },
+        },
+      },
+    },
+  });
+  if (!item?.currentVersion) notFound();
+  return { ...item, selected: item.currentVersion };
+}
+
+export async function getVisibleSubmission(id: string, selected?: string) {
+  if (!z.guid().safeParse(id).success) notFound();
+  const where = { ...(await scope()), id };
+  const item = await db().submission.findFirst({
+    where,
     include: {
       versions: {
         orderBy: { versionNumber: "desc" },
         include: {
-          comments: {
-            orderBy: { createdAt: "asc" },
-            include: { user: { select: { name: true } } },
-          },
           events: { include: { actor: { select: { name: true } } } },
         },
       },
-      submitter: true,
-      assignee: true,
+      submitter: { select: { name: true } },
+      assignee: { select: { name: true } },
     },
   });
   if (!item) notFound();
-  return item;
+  const version = item.versions.find((v) => selected
+    ? String(v.versionNumber) === selected : v.id === item.currentVersionId);
+  if (!version) notFound();
+  const comments = await db().comment.findMany({
+    where: { versionId: version.id },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    include: { user: { select: { name: true } } },
+  });
+  return { ...item, selected: { ...version, comments } };
 }

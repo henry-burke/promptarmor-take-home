@@ -63,3 +63,9 @@ test("queue context survives navigation without accepting a free-form return URL
     "/queue",
   );
 });
+
+test("search and page survive review navigation as isolated query values", () => {
+  const q = queueQuery({ q: "A&B #2", page: "2", notice: "stale" });
+  expect(withQueue("/queue", q)).toBe("/queue?page=2&q=A%26B+%232");
+  expect(queueQuery({ page: "999999", q: " " })).toBe("");
+});

@@ -77,3 +77,31 @@ test("turnaround distinguishes short decisions and no data", () => {
   expect(duration(15000)).toBe("<1 min");
   expect(duration(3660000)).toBe("1h 1m");
 });
+
+test("queue search treats wildcard characters as literal text", () => {
+  const f = filters({ q: "  20%_offer  ", page: "3" }, true, new Date());
+  expect(f.where.title).toEqual({ contains: "20\\%\\_offer", mode: "insensitive" });
+  expect(f.page).toBe(3);
+  expect(filters({ page: "-1", q: ["a", "b"] }, false, new Date())).toMatchObject({
+    page: 1, search: "",
+  });
+});
+
+test("overdue excludes closed decisions and the exact launch instant", () => {
+  const now = new Date();
+  expect(filters({ soon: "late", status: "ALL" }, true, now).where).toMatchObject({
+    launchDate: { lt: now },
+    NOT: { status: { in: ["APPROVED", "REJECTED"] } },
+  });
+});
+
+test("reject ambiguous creative URLs", () => {
+  for (const assetUrl of [
+    "https://user@example.com", "https://example.com/\u202Etxt",
+    "https://example.com\\other", "https://example.com/\u0001",
+  ]) expect(intake.shape.assetUrl.safeParse(assetUrl).success).toBe(false);
+});
+
+test("long turnaround uses days and hours", () => {
+  expect(duration(49 * 3600000)).toBe("2d 1h");
+});

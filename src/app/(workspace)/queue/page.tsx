@@ -6,7 +6,7 @@ import { Inbox, Flag, Plus, SlidersHorizontal } from "lucide-react";
 import { db, listVisibleSubmissions, requireUser } from "@/lib/server/access";
 import { Badge, LaunchBadge, label } from "../../ui";
 import { Status } from "@prisma/client";
-import { filters } from "@/lib/review/queue";
+import { filters, pageSize } from "@/lib/review/queue";
 import { products, channels } from "@/lib/review/intake";
 
 export default async function Queue({
@@ -20,8 +20,8 @@ export default async function Queue({
   const params = await searchParams;
   const filter = filters(params, reviewer, now);
   const query = queueQuery(params);
-  const [rows, reviewers, stats] = await Promise.all([
-    listVisibleSubmissions(filter.where),
+  const [results, reviewers, stats] = await Promise.all([
+    listVisibleSubmissions(filter.where, filter.page),
     db().user.findMany({
       where: { role: "REVIEWER" },
       select: { id: true, name: true },
@@ -29,6 +29,9 @@ export default async function Queue({
     }),
     reviewer ? throughput(db(), now) : null,
   ]);
+  const rows = results.slice(0, pageSize);
+  const more = results.length > pageSize;
+  const pageLink = (page: number) => withQueue("/queue", query, { page: String(page) });
   const empty =
     !rows.length &&
     (stats
@@ -42,7 +45,7 @@ export default async function Queue({
     filter.status === "OPEN" &&
     !filter.product &&
     !filter.assignee &&
-    !filter.soon;
+    !filter.soon && !filter.overdue && !filter.search && filter.page === 1;
   return (
     <>
       <div className="flex flex-wrap justify-between items-center mb-5 gap-3">
@@ -63,9 +66,14 @@ export default async function Queue({
       <section className="panel">
         <form
           action="/queue"
-          key={JSON.stringify(filter)}
-          className="grid sm:grid-cols-2 xl:grid-cols-[1fr_1.3fr_1fr_auto_auto] gap-4 p-5 items-end"
+          key={query}
+          className="grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[1.3fr_1fr_1.2fr_1fr_1fr_auto] gap-4 p-5 items-end"
         >
+          <label>
+            Campaign
+            <input type="search" name="q" maxLength={80}
+              defaultValue={filter.search} placeholder="Search titles" />
+          </label>
           <label>
             Status
             <select name="status" defaultValue={filter.status}>
@@ -101,22 +109,22 @@ export default async function Queue({
               ))}
             </select>
           </label>
-          <label className="py-3">
-            <input
-              type="checkbox"
-              name="soon"
-              value="1"
-              defaultChecked={filter.soon}
-            />{" "}
-            Due within 48h
+          <label>
+            Launch
+            <select name="soon" defaultValue={filter.overdue ? "late" : filter.soon ? "1" : ""}>
+              <option value="">Any time</option>
+              <option value="1">Due within 48h</option>
+              <option value="late">Overdue</option>
+            </select>
           </label>
           <button className="primary">
             <SlidersHorizontal size={15} />
             Apply
           </button>
         </form>
-        <div className="px-5 pb-4 text-sm flex justify-between">
+        <div className="px-5 pb-4 text-sm flex flex-wrap gap-2 justify-between">
           <span>
+            {more || filter.page > 1 ? "Showing " : ""}
             {rows.length} {rows.length === 1 ? "submission" : "submissions"} ·
             Earliest launch first
           </span>
@@ -127,6 +135,7 @@ export default async function Queue({
         {!!rows.length && (
           <div className="overflow-x-auto">
             <table className="queue w-full text-sm">
+              <caption className="sr-only">Campaigns in launch order, page {filter.page}</caption>
               <thead>
                 <tr>
                   {[
@@ -144,6 +153,9 @@ export default async function Queue({
                 {rows.map((row) => {
                   const flags = row.currentVersion?.precheckFlags,
                     count = Array.isArray(flags) ? flags.length : 0;
+                  const high = Array.isArray(flags) && flags.some((flag) =>
+                    flag && typeof flag === "object" && "severity" in flag && flag.severity === "high"
+                  );
                   return (
                     <tr
                       id={"row-" + row.id}
@@ -174,11 +186,11 @@ export default async function Queue({
                         <span
                           className={
                             "flex items-center gap-1 " +
-                            (count ? "text-orange-800" : "text-slate-400")
+                            (high ? "text-rose-800 font-semibold" : count ? "text-orange-800" : "text-slate-600")
                           }
                         >
-                          <Flag size={14} />
-                          {count}
+                          <Flag size={14} /><span className="sr-only">Flags </span>
+                          {count}{high && " · High"}
                         </span>
                       </td>
                       <td
@@ -203,6 +215,13 @@ export default async function Queue({
               </tbody>
             </table>
           </div>
+        )}
+        {(more || filter.page > 1) && (
+          <nav aria-label="Queue pages" className="flex items-center justify-between border-t border-slate-200 p-5 text-sm font-semibold text-teal-800">
+            {filter.page > 1 ? <Link href={pageLink(filter.page - 1)}>← Previous</Link> : <span />}
+            <span className="text-slate-600">Page {filter.page}</span>
+            {more ? <Link href={pageLink(filter.page + 1)}>Next →</Link> : <span />}
+          </nav>
         )}
         {!rows.length && (
           <div className="text-center border-t border-slate-100 p-9">

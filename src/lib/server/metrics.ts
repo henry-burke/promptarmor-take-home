@@ -9,6 +9,7 @@ export function duration(ms: number | null) {
   if (ms === null) return "—";
   if (ms < 60000) return "<1 min";
   const minutes = Math.round(ms / 60000);
+  if (minutes >= 1440) return Math.floor(minutes / 1440) + "d " + (Math.floor(minutes / 60) % 24) + "h";
   if (minutes < 60) return minutes + " min";
   return Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
 }

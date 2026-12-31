@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { cookies } from "next/headers";
 import { db, requireRole } from "@/lib/server/access";
@@ -14,17 +15,19 @@ export async function POST(request: Request) {
   if (
     !origin ||
     !URL.canParse(origin) ||
+    new URL(origin).protocol !== new URL(request.url).protocol ||
     new URL(origin).host !== request.headers.get("host")
   )
     return fail("Invalid origin.", 403);
   const user = await requireRole("SUBMITTER");
-  if (Number(request.headers.get("content-length")) > limit + 128 * 1024)
+  const length = request.headers.get("content-length");
+  if (!length || !/^\d+$/.test(length)) return fail("Request size required.", 411);
+  if (Number(length) > limit + 128 * 1024)
     return fail("File exceeds 5 MB.", 413);
   const form = await request.formData().catch(() => null);
   if (
     !form ||
-    form.getAll("asset").length > 1 ||
-    form.getAll("assetUrl").length > 1
+    new Set(form.keys()).size !== Array.from(form.keys()).length
   )
     return fail("Invalid form.");
   const schema = form.has("submissionId") ? revision : intake;
@@ -62,15 +65,7 @@ export async function POST(request: Request) {
   } else if (hasFile === Boolean(assetUrl))
     return fail("Choose either an asset link or one file.");
 
-  const existing = (requestId: string) =>
-    db().submission.findFirst({
-      where: { requestId, submitterId: user.id },
-      select: { id: true },
-    });
-  if ("requestId" in fields) {
-    const prior = await existing(fields.requestId);
-    if (prior) return Response.json(prior);
-  }
+  let bytes: Uint8Array | undefined;
   let assetKey: string | null = null;
   if (uploadId) {
     // Derive the owner path from the authenticated session, never from form data.
@@ -83,19 +78,50 @@ export async function POST(request: Request) {
     const type = fileType(new Uint8Array(await blob.slice(0, 8).arrayBuffer()));
     if (!type || blob.type !== type || blob.size > limit)
       return fail("Choose a valid PNG, JPEG or PDF up to 5 MB.");
+    bytes = new Uint8Array(await blob.arrayBuffer());
   } else if (upload) {
     if (!upload.size || upload.size > limit)
       return fail("Choose a non-empty file up to 5 MB.");
-    const bytes = new Uint8Array(await upload.arrayBuffer());
+    bytes = new Uint8Array(await upload.arrayBuffer());
     const type = fileType(bytes);
     if (!type || type !== upload.type)
       return fail("Choose a valid PNG, JPEG or PDF.");
+  }
+
+  // Hash normalized fields and file content, never the random storage path.
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify([fields, copyText, assetUrl, targetUrl]))
+    .update(bytes ?? new Uint8Array())
+    .digest("hex");
+  async function replay(requestId: string) {
+    const prior = await db().submission.findFirst({
+      where: { requestId, submitterId: user.id },
+      select: {
+        id: true, archivedAt: true,
+        versions: {
+          where: { versionNumber: 1, events: { some: {
+            action: "SUBMITTED", metadata: { path: ["fingerprint"], equals: fingerprint },
+          } } },
+          select: { id: true },
+        },
+      },
+    });
+    if (!prior) return null;
+    if (prior.archivedAt || !prior.versions.length)
+      return fail("An earlier submission was already saved. Check My submissions before starting a new one. Your latest edits were not saved.", 409);
+    return Response.json({ id: prior.id });
+  }
+  if ("requestId" in fields) {
+    const prior = await replay(fields.requestId);
+    if (prior) return prior;
+  }
+  if (upload && bytes) {
     assetKey = user.id + "/" + crypto.randomUUID();
     const storage = createClient(await cookies()).storage.from(
       "campaign-assets",
     );
     const { error } = await storage.upload(assetKey, bytes, {
-      contentType: type,
+      contentType: upload.type,
       upsert: false,
     });
     if (error) return fail("Upload failed. Retry or use an HTTPS link.", 502);
@@ -146,16 +172,16 @@ export async function POST(request: Request) {
           submissionId: item.id,
           versionId: version.id,
           action: "SUBMITTED",
-          metadata: { to: "PENDING", rulesetId, flags: flags.map((f) => f.id) },
+          metadata: { fingerprint, to: "PENDING", rulesetId, flags: flags.map((f) => f.id) },
         },
       });
       return { id: item.id };
     });
     return Response.json(saved, { status: 201 });
   } catch {
-    const duplicate = await existing(fields.requestId);
-    return duplicate
-      ? Response.json(duplicate)
-      : fail("Could not save. Your inputs are still here. Please retry.", 503);
+    const duplicate = await replay(fields.requestId);
+    if (duplicate) return duplicate;
+    console.error("Campaign creation failed", { requestId: fields.requestId });
+    return fail("Could not save. Your inputs are still here. Please retry.", 503);
   }
 }

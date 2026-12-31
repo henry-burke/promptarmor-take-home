@@ -56,6 +56,9 @@ const created = await owner(api, body);
 assert.equal(created.status, 201);
 const id = JSON.parse(created.html).id;
 assert.equal(JSON.parse((await owner(api, body)).html).id, id);
+body.set("copyText", "Edited after a lost response");
+assert.equal((await owner(api, body)).status, 409);
+body.set("copyText", copy);
 for (const client of [owner, reviewer]) {
   const page = await client("/submissions/" + id);
   assert.ok(!page.html.includes("Expand creative"));

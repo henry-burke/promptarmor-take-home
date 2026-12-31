@@ -24,7 +24,8 @@ const link = z
         u.protocol === "https:" &&
         !u.username &&
         !u.password &&
-        !/\s/.test(s)
+        !/\s|\\/u.test(s) &&
+        !/\p{Cc}|\p{Bidi_Control}/u.test(s)
       );
     } catch {
       return false;

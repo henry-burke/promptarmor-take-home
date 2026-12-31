@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { Inbox, Plus, LogOut } from "lucide-react";
+import { Navigation } from "./navigation";
+import { LogOut } from "lucide-react";
 import { requireUser } from "@/lib/server/access";
 import { logout } from "../actions";
 import { Brand } from "../ui";
@@ -11,27 +11,11 @@ export default async function Workspace({
   const user = await requireUser(),
     reviewer = user.role === "REVIEWER";
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[235px_1fr]">
+    <div className="min-h-screen md:grid md:grid-cols-[216px_minmax(0,1fr)]">
+      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-4">Skip to content</a>
       <aside className="bg-[#0b2931] text-white p-6">
         <Brand />
-        <nav className="mt-6 md:mt-12 flex gap-3 flex-wrap md:flex-col text-sm font-medium">
-          <Link
-            className="flex gap-3 items-center p-3 rounded-lg bg-white/10"
-            href="/queue"
-          >
-            <Inbox size={18} />
-            {reviewer ? "Review queue" : "My submissions"}
-          </Link>
-          {!reviewer && (
-            <Link
-              className="flex gap-3 items-center p-3"
-              href="/submissions/new"
-            >
-              <Plus size={18} />
-              New submission
-            </Link>
-          )}
-        </nav>
+        <Navigation reviewer={reviewer} />
       </aside>
       <div className="min-w-0">
         <header className="bg-white border-b border-slate-200 px-6 md:px-10 py-4 flex gap-5 items-center">
@@ -51,7 +35,7 @@ export default async function Workspace({
             </button>
           </form>
         </header>
-        <main className="p-6 md:p-10 max-w-7xl mx-auto">{children}</main>
+        <main id="content" tabIndex={-1} className="p-6 md:p-10 max-w-7xl mx-auto">{children}</main>
       </div>
     </div>
   );

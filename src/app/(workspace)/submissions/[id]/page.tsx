@@ -1,10 +1,9 @@
-import { Preview } from "./preview";
+import { Preview, RefreshAsset } from "./preview";
 import { Sample } from "./sample";
 import { Comparison } from "./comparison";
 import { queueQuery, withQueue } from "@/lib/review/navigation";
 import { versionDecision } from "@/lib/review/history";
 import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { checklist, type Flag } from "@/lib/review/rules";
 import { products, channels } from "@/lib/review/intake";
@@ -17,6 +16,7 @@ import { Decisions } from "./decisions";
 import { Timeline, time } from "./timeline";
 
 const notices: Record<string, string> = {
+  asset: "The uploaded creative could not be verified. Retry before approving.",
   stale:
     "This review changed in another session. Your action wasn’t saved. Check the latest version, status and reviewer below.",
   rationale:
@@ -33,17 +33,12 @@ export default async function Detail({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const user = await requireUser(),
-    item = await getVisibleSubmission((await params).id);
   const query = await searchParams;
+  const user = await requireUser(),
+    item = await getVisibleSubmission((await params).id, query.version);
   const queue = queueQuery(query);
   const path = "/submissions/" + item.id;
-  const version = item.versions.find((v) =>
-    query.version
-      ? String(v.versionNumber) === query.version
-      : v.id === item.currentVersionId,
-  );
-  if (!version) notFound();
+  const version = item.selected;
   const current = version.id === item.currentVersionId,
     closed = ["APPROVED", "REJECTED"].includes(item.status);
   const writable = current && !closed;
@@ -246,12 +241,13 @@ export default async function Detail({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Open creative
+                  Open creative{version.assetUrl && " · " + new URL(version.assetUrl).hostname}
                   {version.assetKey ? " · link expires in 5 min" : ""}
                 </a>
               ) : (
-                <p>Asset unavailable. Refresh to retry.</p>
+                <p>Asset unavailable. <RefreshAsset /></p>
               )}
+              {version.assetKey && asset && <RefreshAsset />}
               {version.targetUrl && (
                 <a
                   className="underline"
@@ -259,7 +255,7 @@ export default async function Detail({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Open destination
+                  Open destination · {new URL(version.targetUrl).hostname}
                 </a>
               )}
             </div>
@@ -343,6 +339,8 @@ export default async function Detail({
             <section className="panel p-5">
               <Decisions
                 key={version.id}
+                title={item.title}
+                available={Boolean(asset)}
                 number={version.versionNumber}
                 action={action}
                 checks={checklist(item.productLine)}

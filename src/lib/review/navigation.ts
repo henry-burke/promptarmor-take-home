@@ -7,6 +7,10 @@ export function queueQuery(query: QueueParams) {
     if (typeof value === "string" && /^[A-Za-z0-9_-]{1,48}$/.test(value))
       result.set(key, value);
   }
+  if (typeof query.page === "string" && /^[1-9]\d{0,4}$/.test(query.page))
+    result.set("page", query.page);
+  if (typeof query.q === "string" && query.q.trim())
+    result.set("q", query.q.trim().slice(0, 80));
   return result.toString();
 }
 export function withQueue(

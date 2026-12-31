@@ -54,9 +54,21 @@ export async function review(
     })
     .safeParse(snapshot);
   if (!expected.success) notFound();
+  const path = "/submissions/" + expected.data.id;
+  if (user.role === "REVIEWER" && form.get("intent") === "APPROVED") {
+    const version = await db().submissionVersion.findFirst({
+      where: { id: expected.data.versionId, submissionId: expected.data.id,
+        submission: { archivedAt: null, assigneeId: user.id, status: "IN_REVIEW" } },
+      select: { assetKey: true, assetUrl: true },
+    });
+    if (version && !version.assetUrl) {
+      const info = version.assetKey && await createClient(await cookies())
+        .storage.from("campaign-assets").info(version.assetKey);
+      if (!info || !info.data) redirect(withQueue(path, queue, { notice: "asset" }));
+    }
+  }
   const result = await runWorkflow(db(), user, expected.data, form);
   if (result === "forbidden") notFound();
-  const path = "/submissions/" + expected.data.id;
   revalidatePath(path);
   revalidatePath("/queue");
   redirect(withQueue(path, queue, result === "ok" ? {} : { notice: result }));

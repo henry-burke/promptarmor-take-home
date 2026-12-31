@@ -79,6 +79,12 @@ export function Discussion({
       ),
     ]),
   ].sort((a, b) => a - b);
+  const replies = new Map<string, Note[]>();
+  for (const note of notes) {
+    if (!note.parentId) continue;
+    if (!replies.has(note.parentId)) replies.set(note.parentId, []);
+    replies.get(note.parentId)?.push(note);
+  }
   function note(n: Note) {
     return (
       <div className="space-y-2 text-sm">
@@ -183,9 +189,7 @@ export function Discussion({
             className="space-y-3 border-t border-slate-200 pt-4 break-words target:bg-teal-50"
           >
             {note(n)}
-            {notes
-              .filter((reply) => reply.parentId === n.id)
-              .map((reply) => (
+            {replies.get(n.id)?.map((reply) => (
                 <div
                   key={reply.id}
                   id={"comment-" + reply.id}

@@ -23,6 +23,14 @@ async function login(role) {
 try {
   const affiliate = await login("SUBMITTER");
   const reviewer = await login("REVIEWER");
+  async function mobile(page) {
+    await page.setViewportSize({ width: 375, height: 812 });
+    assert(await page.evaluate(() =>
+      document.documentElement.scrollWidth <= window.innerWidth
+    ), "Horizontal overflow on " + page.url());
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
+  await mobile(reviewer);
   const title = "Spring Rewards · " + crypto.randomUUID().slice(0, 8);
   const claim = "Guaranteed approval";
   const terms = " for Spring Rewards. 19.9% APR. Subject to credit approval.";
@@ -30,7 +38,11 @@ try {
     .locator("main")
     .getByRole("link", { name: "New submission" })
     .click();
+  await mobile(affiliate);
   await field(affiliate, "title").fill(title);
+  affiliate.once("dialog", (dialog) => dialog.dismiss());
+  await affiliate.getByRole("link", { name: "Cancel" }).click();
+  assert.equal(await field(affiliate, "title").inputValue(), title);
   await field(affiliate, "productLine").selectOption("CREDIT_CARD");
   await field(affiliate, "channel").selectOption("EMAIL");
   await field(affiliate, "launchDate").fill(
@@ -46,10 +58,12 @@ try {
   assert.equal(new URL(url).origin, base);
   assert.equal(await button(affiliate, "Claim review").count(), 0);
 
+  await field(reviewer, "q").fill(title);
   await field(reviewer, "product").selectOption("CREDIT_CARD");
-  await field(reviewer, "soon").check();
+  await field(reviewer, "soon").selectOption("1");
   await button(reviewer, "Apply").click();
   await reviewer.getByRole("link", { name: title }).click();
+  await mobile(reviewer);
   await button(reviewer, "Claim review").click();
   await button(reviewer, "Request changes").waitFor();
   // Select the highlighted phrase in the original copy to anchor the comment.
@@ -74,8 +88,9 @@ try {
   await button(reviewer, "Request changes").waitFor({ state: "detached" });
   await reviewer.getByRole("link", { name: /Back to queue/ }).click();
   await reviewer.waitForURL(/\/queue\?/);
+  assert.equal(await field(reviewer, "q").inputValue(), title);
   assert.equal(await field(reviewer, "product").inputValue(), "CREDIT_CARD");
-  assert(await field(reviewer, "soon").isChecked());
+  assert.equal(await field(reviewer, "soon").inputValue(), "1");
 
   await affiliate.reload();
   await affiliate.getByText(comment, { exact: true }).waitFor();
@@ -97,6 +112,10 @@ try {
   const checks = reviewer.locator('input[name^="check-"]');
   assert.equal(await checks.count(), 5);
   for (const check of await checks.all()) await check.check();
+  reviewer.once("dialog", (dialog) => dialog.dismiss());
+  await approve.click();
+  assert(await approve.isEnabled());
+  reviewer.once("dialog", (dialog) => dialog.accept());
   await approve.click();
   await reviewer.getByText(/approved v2/i).waitFor();
   await affiliate.reload();

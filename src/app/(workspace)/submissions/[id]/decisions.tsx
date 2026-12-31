@@ -38,28 +38,30 @@ export function Decisions({
   flagged,
   requiresRationale,
   number,
+  title,
+  available,
 }: {
   action: (form: FormData) => Promise<void>;
   checks: Record<string, string>;
   flagged: boolean;
   requiresRationale: boolean;
   number: number;
+  title: string;
+  available: boolean;
 }) {
-  const [checked, setChecked] = useState(false);
+  const [completed, setCompleted] = useState(0);
+  const total = Object.keys(checks).length + Number(flagged);
+  const checked = completed === total;
   const [hasReason, setHasReason] = useState(false);
-  const ready = checked && (!requiresRationale || hasReason);
+  const ready = available && checked && (!requiresRationale || hasReason);
   const [error, setError] = useState(false);
   return (
     <form
       action={action}
       className="space-y-4"
-      onChange={(event) =>
-        setChecked(
-          !event.currentTarget.querySelector(
-            "input[type=checkbox]:not(:checked)",
-          ),
-        )
-      }
+      onChange={(event) => {
+        setCompleted(event.currentTarget.querySelectorAll("input:checked").length);
+      }}
       onSubmit={(event) => {
         const button = (event.nativeEvent as SubmitEvent)
           .submitter as HTMLButtonElement | null;
@@ -73,10 +75,23 @@ export function Decisions({
           event.preventDefault();
           setError(true);
           reason.focus();
+          return;
+        }
+        if (button?.value === "APPROVED" || button?.value === "REJECTED") {
+          const verb = button.value === "APPROVED" ? "Approve" : "Reject";
+          const warning = requiresRationale ? "High-severity findings remain. " : "";
+          if (!confirm(verb + " “" + title + "” v" + number + "?\n\n" +
+            warning + "This closes the review and records your decision." +
+            (reason.value.trim() ? "\n\n" + reason.value.trim() : "")))
+            event.preventDefault();
         }
       }}
     >
       <h2 className="font-bold">Compliance checklist · v{number}</h2>
+      <div className="space-y-1 text-sm text-slate-600" aria-live="polite">
+        <p>{completed} of {total} checks complete</p>
+        <progress aria-label="Review checks" className="block w-full h-2 accent-teal-700" value={completed} max={total} />
+      </div>
       {Object.entries(checks).map(([id, text]) => (
         <label className="flex gap-3 items-start font-normal" key={id}>
           <input
@@ -131,6 +146,8 @@ export function Decisions({
           Complete all checks to approve v{number}.
         </p>
       )}
+      {!available && <p role="alert">Restore access to the creative before approval.</p>}
+      {checked && requiresRationale && !hasReason && <p role="status">Enter your rationale to enable approval.</p>}
       <Buttons ready={ready} />
     </form>
   );

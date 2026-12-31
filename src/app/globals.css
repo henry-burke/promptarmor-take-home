@@ -2,7 +2,7 @@
 body {
   background: #f5f7f9;
   color: #162d38;
-  font-family: Arial, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 button {
   cursor: pointer;
@@ -14,7 +14,7 @@ button {
   @apply text-3xl font-bold tracking-tight mt-3 mb-8;
 }
 .panel {
-  @apply bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden;
+  @apply bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden min-w-0;
 }
 label {
   @apply block text-sm font-semibold;
@@ -52,10 +52,18 @@ main {
 button:disabled {
   cursor: not-allowed;
 }
-.panel {
-  min-width: 0;
+.queue, time {
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  button, a, .queue tr {
+    transition: background-color 140ms, color 140ms, border-color 140ms;
+  }
 }
 @media (max-width: 767px) {
+  input:not([type="radio"], [type="checkbox"]), select, textarea {
+    font-size: 1rem;
+  }
   .queue,
   .queue tbody,
   .queue tr,

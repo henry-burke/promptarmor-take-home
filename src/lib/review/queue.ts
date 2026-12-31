@@ -1,5 +1,6 @@
 import { Status, ProductLine, type Prisma } from "@prisma/client";
 import { z } from "zod";
+export const pageSize = 25;
 export const windowMs = 48 * 3600000;
 export function urgency(status: Status, launch: Date, now: Date) {
   if (status === "APPROVED" || status === "REJECTED") return null;
@@ -25,6 +26,10 @@ export function filters(
     .optional()
     .catch(undefined)
     .parse(params.assignee);
+  const page = typeof params.page === "string" && /^[1-9]\d{0,4}$/.test(params.page)
+    ? Number(params.page) : 1;
+  const search = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
+  const overdue = params.soon === "late";
   const soon = params.soon === "1";
   const where: Prisma.SubmissionWhereInput = {
     status:
@@ -33,14 +38,17 @@ export function filters(
         : status === "ALL"
           ? undefined
           : status,
+    ...(search && {
+      title: { contains: search.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" },
+    }),
     productLine: product,
     assigneeId: assignee === "none" ? null : assignee,
-    ...(soon
+    ...(soon || overdue
       ? {
-          launchDate: { gte: now, lt: new Date(now.getTime() + windowMs) },
+          launchDate: overdue ? { lt: now } : { gte: now, lt: new Date(now.getTime() + windowMs) },
           NOT: { status: { in: ["APPROVED", "REJECTED"] } },
         }
       : {}),
   };
-  return { status, product, assignee, soon, where };
+  return { page, search, overdue, status, product, assignee, soon, where };
 }

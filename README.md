@@ -26,11 +26,11 @@ This example keeps the ruleset used at submission. New campaigns use the [update
 
    > Apply for Spring Rewards. 19.9% APR. Subject to credit approval.
 
-4. **Approve as the reviewer.** Use **Compare versions** to confirm the guarantee is gone and the APR stayed the same. Close the comparison, choose **Resume review**, complete the fresh checklist for this fictional offer and select **Approve**. Return to **v1** to see the highlighted phrase and feedback. The timeline records the approval against **v2**.
+4. **Approve as the reviewer.** Use **Compare versions** to confirm the guarantee is gone and the APR stayed the same. Close the comparison, choose **Resume review**, complete the fresh checklist for this fictional offer and select **Approve** and confirm the final decision. Return to **v1** to see the highlighted phrase and feedback. The timeline records the approval against **v2**.
 
 ## Screenshots
 
-**Review queue.** The default queue shows pending and active reviews in launch order. The metrics cover all non-archived campaigns.
+**Review queue.** The default queue shows pending and active reviews in launch order, 25 per page. Search by title or filter by launch window, including overdue work. Search terms appear in the URL, so use fictional titles only. The metrics cover all non-archived campaigns.
 
 ![Review queue with six campaigns, launch urgency, assignments and flag counts](docs/screenshots/queue.png)
 

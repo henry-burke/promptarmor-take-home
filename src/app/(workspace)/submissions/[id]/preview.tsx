@@ -1,6 +1,12 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Maximize2, X } from "lucide-react";
+
+export function RefreshAsset() {
+  const router = useRouter();
+  return <button type="button" className="underline text-teal-800" onClick={() => router.refresh()}>Renew link</button>;
+}
 
 export function Preview({
   label,
@@ -12,10 +18,11 @@ export function Preview({
   src?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const failed = !!src && failedSrc === src;
   const [expanded, setExpanded] = useState(false);
   if (failed && !expanded)
-    return <p>Image preview unavailable. Refresh to renew the link.</p>;
+    return <p>Image preview unavailable. Renew the link below.</p>;
   // Load signed images directly so no public image optimizer caches private files.
   const creative = src ? (
     // eslint-disable-next-line @next/next/no-img-element
@@ -24,7 +31,7 @@ export function Preview({
       alt={label}
       referrerPolicy="no-referrer"
       className="block mx-auto max-w-full"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   ) : (
     children
@@ -68,7 +75,7 @@ export function Preview({
         </div>
         {expanded &&
           (failed ? (
-            <p className="p-5">Refresh the page to renew the link.</p>
+            <p className="p-5"><RefreshAsset /></p>
           ) : (
             creative
           ))}
