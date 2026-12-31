@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 230" fill="none">
+  <defs>
+    <linearGradient id="ink" x2=".9" y2=".8"><stop stop-color="#207675"/><stop offset=".6" stop-color="#083841"/><stop offset="1" stop-color="#071e31"/></linearGradient>
+    <linearGradient id="gold" x2="1" y2="1"><stop stop-color="#fff1bf"/><stop offset=".5" stop-color="#d89e54"/><stop offset="1" stop-color="#ffe3a6"/></linearGradient>
+    <clipPath id="edge"><rect width="216" height="136" rx="13"/></clipPath>
+  </defs>
+  <circle cx="161" cy="109" r="104" fill="#85d8c7"/>
+  <circle cx="161" cy="109" r="90" stroke="#f2ffec" stroke-dasharray="2 5"/>
+  <g transform="translate(83 22) rotate(13)">
+    <rect width="203" height="128" rx="13" fill="url(#gold)"/>
+    <path d="M0 18h203v27H0z" fill="#483538"/>
+  </g>
+  <g transform="translate(20 76) rotate(-12)">
+    <rect y="7" width="216" height="136" rx="13" fill="#003232" opacity=".2"/>
+    <rect width="216" height="136" rx="13" fill="url(#ink)"/>
+    <g clip-path="url(#edge)" stroke="#74e3ce" opacity=".5">
+      <circle cx="234" cy="150" r="115"/><circle cx="234" cy="150" r="109"/><circle cx="234" cy="150" r="103"/><circle cx="234" cy="150" r="97"/><circle cx="234" cy="150" r="91"/><circle cx="234" cy="150" r="85"/><circle cx="234" cy="150" r="79"/>
+    </g>
+    <path d="m17 23 11-6 11 6-11 6zM17 28l11 6 11-6M17 33l11 6 11-6" stroke="#8cead3" stroke-width="2"/>
+    <text x="45" y="34" font-family="Arial,sans-serif" font-size="16" font-weight="bold" fill="white">ClearPath</text>
+    <rect x="19" y="58" width="34" height="25" rx="5" fill="url(#gold)"/>
+    <path d="M19 66h9l4-8m-4 8v9h-9m9 0 4 8m8-25 4 8h9m-9 0v9h9m-9 0-4 8" stroke="#997237"/>
+    <path d="M62 68q2 3 0 6m4-9q4 6 0 12m4-15q6 9 0 18" stroke="white" stroke-width="2" stroke-linecap="round"/>
+    <text x="18" y="115" fill="white" font-family="monospace" font-size="13" letter-spacing="2">••••  0428</text>
+    <circle cx="175" cy="109" r="14" fill="#ff8760"/><circle cx="191" cy="109" r="14" fill="#ffce74" opacity=".9"/>
+  </g>
+</svg>

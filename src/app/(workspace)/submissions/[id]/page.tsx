@@ -1,3 +1,5 @@
+import { Preview } from "./preview";
+import { Sample } from "./sample";
 import { Comparison } from "./comparison";
 import { queueQuery, withQueue } from "@/lib/review/navigation";
 import { versionDecision } from "@/lib/review/history";
@@ -60,15 +62,24 @@ export default async function Detail({
     versionId: version.id,
   });
   const flags = (version.precheckFlags ?? []) as Flag[];
-  const asset = version.assetKey
-    ? (
-        await createClient(await cookies())
-          .storage.from("campaign-assets")
-          .createSignedUrl(version.assetKey, 300)
-      ).data?.signedUrl
-    : version.assetUrl;
+  let asset: string | null | undefined = version.assetUrl;
+  let image = false;
+  if (version.assetKey) {
+    const storage = createClient(await cookies()).storage.from(
+      "campaign-assets",
+    );
+    const [signed, info] = await Promise.all([
+      storage.createSignedUrl(version.assetKey, 300),
+      storage.info(version.assetKey),
+    ]);
+    asset = signed.data?.signedUrl;
+    const mime = info.data?.contentType;
+    image = mime === "image/png" || mime === "image/jpeg";
+  }
   const sample =
-    asset === "https://example.com/" || asset === "https://example.com/revised";
+    !version.assetKey &&
+    !!asset &&
+    /^https:\/\/example\.com(?:\/(?:revised)?)?$/.test(asset);
   const notes = version.comments.map((c) => ({
     id: c.id,
     parentId: c.parentId,
@@ -209,40 +220,25 @@ export default async function Detail({
               </p>
             )}
             <div className="flex gap-4 flex-wrap text-teal-800 text-sm">
+              {image && asset && (
+                <Preview
+                  key={version.id}
+                  src={asset}
+                  label={"Uploaded image · v" + version.versionNumber}
+                />
+              )}
               {sample ? (
-                <details className="w-full">
-                  <summary className="cursor-pointer font-semibold">
-                    Preview sample creative
-                  </summary>
-                  <div className="mt-3 bg-[#0b2931] text-white rounded-xl p-6">
-                    <p className="text-teal-200 font-semibold">
-                      ClearPath Financial · {channels[item.channel]}
-                    </p>
-                    <h3 className="mt-5 text-2xl font-semibold">
-                      {item.title}
-                    </h3>
-                    <p className="mt-3 whitespace-pre-wrap leading-relaxed">
-                      {version.copyText}
-                    </p>
-                    <p className="mt-6 text-teal-200 text-xs">
-                      {products[item.productLine]} · Sample v
-                      {version.versionNumber}
-                    </p>
-                  </div>
-                  <p className="mt-2 text-xs text-slate-600">
-                    Illustration generated from this version’s copy. The saved
-                    URL is a{" "}
-                    <a
-                      className="underline"
-                      target="_blank"
-                      rel="noreferrer"
-                      href={asset}
-                    >
-                      placeholder
-                    </a>
-                    .
-                  </p>
-                </details>
+                <Preview
+                  key={version.id}
+                  label={`Synthetic preview · ${channels[item.channel]} · v${version.versionNumber}`}
+                >
+                  <Sample
+                    channel={item.channel}
+                    product={item.productLine}
+                    title={item.title}
+                    copy={version.copyText}
+                  />
+                </Preview>
               ) : asset ? (
                 <a
                   className="underline"

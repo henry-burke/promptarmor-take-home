@@ -28,9 +28,9 @@ Choose **Affiliate Marketer** to submit a campaign or **Compliance Reviewer** to
 
 ![Review queue with six campaigns, launch urgency, assignments and flag counts](docs/screenshots/queue.png)
 
-**Review workspace.** The selected claim, comment, automated warning and checklist are visible together. The reviewer can request changes while approval remains disabled.
+**Review workspace.** Open **Spring Rewards Email** and select **Expand creative** to inspect the email alongside the saved campaign copy. Press Escape to return to the review without losing an unfinished comment or checklist selection.
 
-![Spring Rewards v1 with Guaranteed approval highlighted, an anchored comment and a partially completed credit card checklist](docs/screenshots/review.png)
+![Spring Rewards email preview with the saved v1 copy and approval guarantee finding](docs/screenshots/review.png)
 
 **Version comparison**
 
@@ -99,7 +99,7 @@ The [Prisma schema](prisma/schema.prisma) separates a campaign’s working state
 
 The runtime database role can append history but cannot update or delete versions, comments or audit entries. Database administrators retain privileged access. The timeline identifies the shared demo account. It cannot distinguish individual visitors.
 
-**Asset handling.** For the demo, example.com placeholders have a clearly labelled sample preview rendered from the selected draft. A linked asset records a URL whose contents can change. PNG, JPEG and PDF uploads up to 5 MiB use private object paths and five-minute signed links. Files over 4 MiB upload directly to Storage to stay within Vercel request limits. The server verifies the owner’s path, file signature and size. A failed database write can leave an unreferenced object.
+**Asset handling.** For the demo, `https://example.com/` and `https://example.com/revised` render a synthetic email, partner landing page, display ad or sponsored post using the selected version’s exact copy. Artwork and calls to action are illustrative. The app never loads the placeholder URL. Uploaded PNGs and JPEGs have expandable previews that use the same private signed link as the original. PDFs and external creatives open separately. A linked asset records a URL whose contents can change. PNG, JPEG and PDF uploads up to 5 MiB use private object paths and five-minute signed links. Files over 4 MiB upload directly to Storage to stay within Vercel request limits. The server verifies the owner’s path, file signature and size. A failed database write can leave an unreferenced object.
 
 ## Run locally
 

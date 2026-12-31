@@ -19,6 +19,20 @@ for (const [client, role] of [
   login.set("role", role);
   assert.equal((await client("/login", login)).location, "/queue");
 }
+const samples = [
+  ["10", "Affiliate Landing Page", "home"],
+  ["11", "Email", "card"],
+  ["12", "Display Ad", "wallet"],
+  ["13", "Paid Social", "card"],
+];
+for (const [suffix, channel, art] of samples) {
+  const page = await reviewer(
+    "/submissions/00000000-0000-4000-8000-0000000000" + suffix + "?version=1",
+  );
+  assert.ok(page.html.includes("Synthetic preview · " + channel + " · v1"));
+  assert.ok(page.html.includes("/creative/" + art + ".svg"));
+  assert.ok(page.html.includes("Expand creative"));
+}
 const body = new FormData();
 const title = "Weekend Rewards · " + crypto.randomUUID().slice(0, 6);
 const copy =
@@ -44,6 +58,7 @@ const id = JSON.parse(created.html).id;
 assert.equal(JSON.parse((await owner(api, body)).html).id, id);
 for (const client of [owner, reviewer]) {
   const page = await client("/submissions/" + id);
+  assert.ok(!page.html.includes("Expand creative"));
   assert.match(page.html, /<mark[^>]*>Approval guaranteed<\/mark>/);
   assert.doesNotMatch(page.html, /<mark[^>]*>guaranteed approval<\/mark>/i);
   for (const text of [
@@ -82,6 +97,8 @@ assert.equal(saved.status, 201);
 for (const client of [owner, reviewer]) {
   const page = await client("/submissions/" + JSON.parse(saved.html).id);
   assert.ok(page.html.includes("No automated warnings"));
+  assert.ok(page.html.includes("Uploaded image · v1"));
+  assert.ok(page.html.includes("Expand creative"));
   const signed = page.html.match(
     /href="(https:[^"]+\/object\/sign\/[^"]+)"/,
   )?.[1];
