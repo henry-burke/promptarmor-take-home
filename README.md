@@ -1,65 +1,172 @@
-# ClearPath Financial
+# ClearPath Financial · Campaign review
 
-[Open the live demo](https://promptarmor-take-home.vercel.app/login) and choose Affiliate Marketer or Compliance Reviewer. The accounts share synthetic data. Do not upload real customer information.
+**[Open the live demo](https://promptarmor-take-home.vercel.app/login)** · [Run locally](#run-locally) · [Architecture](#architecture) · [Roadmap](#roadmap)
 
-A compliance review workspace built with Next.js, Supabase Auth and Prisma. See [the project plan](PROJECT_PLAN.md) for scope and sequencing.
+ClearPath helps compliance reviewers decide which financial campaigns need attention and keep a record of exactly what they approved. A marketer can revise one claim without losing the original copy, the reviewer’s comment or the reason for the change.
 
-## Try the demo
+Choose **Affiliate Marketer** to submit a campaign or **Compliance Reviewer** to work the queue. No credentials are required. Use separate browser profiles to keep both roles open, or sign out to switch. Everyone shares these demo accounts, so use fictional data only.
 
-Start with Node.js 24 and pnpm 11. Run `pnpm install --frozen-lockfile`, `pnpm exec prisma generate` and `pnpm dev` after configuring the environment below. Open [the login page](http://localhost:3000/login).
+**Short on time?** Sign in first, then open the completed [Spring Rewards review](https://promptarmor-take-home.vercel.app/submissions/8ebf975f-748b-4115-bd83-a617d9cfdaf7). Compare v1 with v2 and expand the final **Decision record**.
 
-- **Affiliate Marketer** can submit campaigns and see Maya Chen’s records, including the Spring Rewards feedback.
-- **Compliance Reviewer** sees the full queue, including Sam Rivera's Summer travel card. Claiming an unassigned pending submission changes its status and writes an audit event in one transaction.
-- Sign out to switch roles. Sign-out ends only the current session. Both demo accounts are shared. Use synthetic data in an isolated project.
+## Two-minute walkthrough
 
-## Configuration
+1. **Submit as the affiliate.** Choose **New submission**. Give the campaign a distinctive title, select **Credit Card** and **Email**, and set tomorrow’s launch time. Use `https://example.com/` as a placeholder creative link. Paste the copy below and submit. Expect one warning.
 
-Keep all credentials out of Git. See [.env.example](.env.example) for variable names. Only the Supabase project URL and publishable key belong in public client variables.
+   > Guaranteed approval for Spring Rewards. 19.9% APR. Subject to credit approval.
 
-1. For local database development run `pnpm db:local` in a separate terminal. It creates .env with loopback credentials and stores data under .local/data. Run `pnpm db:setup` to generate Prisma Client, apply migrations and seed. Run `pnpm db:check` to verify the records and permissions. Local records alone do not grant login.
-2. For hosted development provision a restricted clearpath_app login before migrating. Store the owner DIRECT_URL and restricted DATABASE_URL in .env.supabase. Use the session pooler on port 5432. Save the verified Supabase CA as .local/supabase.crt and export NODE_EXTRA_CA_CERTS pointing to its absolute path for CLI commands. The app can also read the PEM from SUPABASE_DB_CA.
-3. In .env.local set the public Supabase values. For a new deployment provision two confirmed Supabase Auth users and set both DEMO_*_ID, DEMO_*_EMAIL and DEMO_*_PASSWORD values, DEMO_ENABLED=true and the restricted DATABASE_URL. The profile IDs must match the Auth UUIDs. Do not copy DIRECT_URL into the app environment.
-4. Run `node --env-file=.env.supabase node_modules/prisma/build/index.js migrate deploy` and `node --env-file=.env.local --env-file=.env.supabase --import tsx prisma/seed.ts`. Next.js reads .env.local ahead of .env. Default Prisma CLI commands still use the local .env.
-5. For an existing isolated fixture-only database seeded with SEED_FIXTURES_ONLY=true, scripts/link-demo.mjs is a one-time alternative to creating Auth users manually. It writes directly to Supabase Auth tables, so it depends on their schema. Run it only with the two original synthetic profiles and a .env.local containing just the public values. It generates passwords, links IDs by cascading updates and saves demo settings locally. Never repeat this on a configured project.
+2. **Request a change as the reviewer.** Filter by **Credit Card** and **Due within 48h**, then select **Apply**. Open your campaign and **Claim review**. Select “Guaranteed approval” in the copy and post a comment explaining that it conflicts with the approval condition. Enter “Invite the reader to apply without promising approval” as the decision reason and choose **Request changes**.
 
-## Checks
+3. **Revise as the affiliate.** Open the campaign in **My submissions**, choose **Revise submission**, and replace the copy with the text below. Select **Resubmit v2**. The warning clears and the campaign returns to Pending with the same reviewer.
 
-Run `pnpm lint`, `pnpm typecheck`, and `pnpm build`. Start the production server with `pnpm start -H 127.0.0.1 -p 3124` and run `node scripts/check-auth.mjs` against the fresh hosted fixtures before claiming Summer travel card. This checks separate cookie sessions, direct URL access, a denied reviewer action, and logout.
+   > Apply for Spring Rewards. 19.9% APR. Subject to credit approval.
 
-The server verifies the Supabase user and reads the role from Postgres. Submitters' queries include their user ID. Reviewer actions check the role independently. The runtime database role can append history but cannot edit or delete it. Older seeded records retain their original fixture flags and links.
+4. **Approve as the reviewer.** Choose **Resume review**, complete the fresh checklist for this fictional offer and select **Approve**. Return to **v1** to see the highlighted phrase and feedback. The timeline records the approval against **v2**.
 
-## Submission workflow
+## Screenshots
 
-Select New submission, enter a future launch in your browser’s local time and provide either an HTTPS creative link or a PNG, JPEG or PDF up to 5 MiB. The server checks the declared type and file signature. The private Supabase bucket uses per-owner paths and reviewer read access. Signed links last five minutes. Files over 4 MiB go directly from the browser to private Storage. The server verifies the authenticated owner’s object, size and signature before saving. The upload precedes the database transaction, so a failed write can leave an unreferenced object. Local Postgres alone cannot serve uploads.
+**Review queue.** Jordan’s filter narrows the table to three campaigns. The metrics above it still cover everyone’s work.
 
-Only pasted copy is scanned. ClearPath’s illustrative rules flag risky phrases, missing APR and approval language for loans and cards, and missing NMLS identifiers for mortgage copy. Findings are stored on v1 and require human review. The reviewer queue opens with pending and in-review items. Choose All statuses for historical records. Due within 48h excludes past launches and closed records. Queue dates are UTC.
+![Review queue filtered to Jordan Ellis with two urgent launches and one routine launch](docs/screenshots/queue.png)
 
-Run `pnpm test` for rule, validation and timing tests. With the local production server on port 3124, `node scripts/check-intake.mjs` exercises both roles, duplicate protection, filtering and private downloads. Each run adds two demo campaigns and a tiny PNG. Use only in an isolated demo environment.
+**Review workspace.** The selected claim, comment, automated warning and checklist are visible together. The reviewer can request changes while approval remains disabled.
 
-## Review workspace
+![Spring Rewards v1 with Guaranteed approval highlighted, an anchored comment and a partially completed credit card checklist](docs/screenshots/review.png)
 
-Open a pending campaign as Compliance Reviewer and claim it. For **Everyday cashback**, compare v1 and v2 and resume the retained assignment. Earlier versions are read-only. Select text in the campaign copy before posting to attach a highlighted excerpt. Either role can reply to a thread on the current open version.
+<details>
+<summary><strong>Audit timeline</strong> · See the original change request and the final v2 checklist</summary>
 
-Only the assigned reviewer can decide. Approval requires every product check and acknowledgement of any automated flags. Changes and rejection require a reason. Expand **Decision record** in the timeline to inspect the saved checklist. Approval and rejection close the record. Reassignment appears when another reviewer exists. The hosted demo has one reviewer.
+![Spring Rewards audit history from initial submission through the change request, revision and approval](docs/screenshots/audit.png)
 
-The seed creates nine fixtures on an empty database and preserves existing records. With the local Postgres server running, use `pnpm test:workflow` to migrate a disposable database, seed twice, race two reviewers, test stale updates, validate comments and exercise all decisions. The test temporarily denies audit writes inside that database to verify rollback and removes the test database when finished.
+</details>
 
-## Revisions and queue metrics
+## Product decisions
 
-As the affiliate, open **Spring Rewards Email** under Changes requested. Select **Revise submission**, remove the approval guarantee and submit v2. Copy, creative and destination can change. The campaign details and assigned reviewer stay fixed. The server checks the owner, status and version, reruns the rules and records the new version and status transition atomically. As the assigned reviewer, resume the pending campaign and complete the fresh checklist. Switch to v1 to see the original feedback.
+| Reviewer question | Design choice |
+| --- | --- |
+| What needs attention first? | Sort by launch time. Mark open campaigns overdue once launch passes, urgent with less than 48 hours remaining, and routine otherwise. Intake uses browser-local time and the queue displays UTC. |
+| What should I check? | [Versioned rules](src/lib/review/rules.ts) flag “guaranteed approval,” “risk-free” and “instant cash.” Cards and personal loans also get APR and credit approval checks. Mortgage copy gets an NMLS identifier check. |
+| Which sentence needs work? | A comment stores the selected text and its offsets on that version. Replies stay with the original discussion. |
+| Did the reviewer see the revision? | A revision preserves ownership and launch details, reruns the checks and requires a new decision. Old versions and closed campaigns are read-only. |
 
-Launch badges use the target time when the page loads. Overdue means the launch has passed, urgent means under 48 hours remain and routine means at least 48 hours remain. Closed records have no badge.
+The rules illustrate fictional company policy. They only inspect pasted text. They cannot confirm an APR is accurate, interpret a screenshot or establish legal compliance. A reviewer must check the creative and destination, complete every checklist item and acknowledge outstanding flags before approval.
 
-The reviewer dashboard covers all campaigns regardless of table filters. Open queue counts pending and in-review records. Auto-flagged is the percentage of current versions with warnings. Weekly approvals start Monday at 00:00 UTC. Average turnaround includes revision waits from initial submission until approval or rejection, measured using the final audit event. A dash indicates no observations.
+### Reading the dashboard
 
-## Vercel deployment
+The reviewer metrics ignore table filters. **Open queue** counts Pending and In Review. **Auto-flagged** measures the share of current versions with warnings. **Approved this week** starts Monday at 00:00 UTC. **Average turnaround** runs from initial submission through approval or rejection, including revision waits. Missing denominators display a dash. The [metrics query](src/lib/server/metrics.ts) uses the closing audit event. Demo timings include seeded and test activity.
 
-Use the Next.js preset and Node 24. Production needs the two public Supabase variables, the restricted DATABASE_URL (transaction pooler on port 6543), SUPABASE_DB_CA (the PEM contents), DEMO_ENABLED=true and both demo email/password pairs. Keep DIRECT_URL and provisioning IDs off Vercel. Apply migrations and seed separately before deployment. The build generates Prisma Client and compiles Next.js.
+## Architecture
 
-Run the checks sequentially against the shared demo. The second check writes two synthetic campaigns.
+One Next.js App Router application runs on Vercel. React and Tailwind render the workspace. Supabase Auth supplies the session, Prisma talks to Postgres and private Supabase Storage holds uploaded creatives.
+
+| Path | Responsibility |
+| --- | --- |
+| [Session refresh](src/proxy.ts) and [access checks](src/lib/server/access.ts) | Verify the authenticated user, load the role from Postgres and scope submitters to their own campaigns. Reviewers can read the full queue. |
+| [Submission endpoint](src/app/api/submissions/route.ts) and [revision transaction](src/lib/server/revision.ts) | Validate inputs, run pre-checks and save the version, current pointer and audit event together. A unique request ID protects initial submissions against retries. |
+| [Review actions](src/app/actions.ts) and [workflow](src/lib/server/workflow.ts) | Check the expected version, status and assignee before writing. If an audit insert fails, the associated decision or comment rolls back. |
+| [Review workspace](src/app/%28workspace%29/submissions/%5Bid%5D/page.tsx) | Present the selected version, discussion, checklist and chronological decision history. |
+
+### Workflow and permissions
+
+| Action | Who can act | Result |
+| --- | --- | --- |
+| Submit | Affiliate | Pending, v1 |
+| Claim or resume | Reviewer on an unassigned item or the retained reviewer | Pending → In Review |
+| Reassign | Assigned reviewer | In Review with a new reviewer, when another is available |
+| Comment or reply | Owner or reviewer | Current open version, status unchanged |
+| Request changes | Assigned reviewer | In Review → Changes Requested, reason required |
+| Resubmit | Owner | Changes Requested → Pending, next version |
+| Approve or reject | Assigned reviewer | In Review → Approved or Rejected, reason required for rejection |
+
+### Five-model data design
+
+The [Prisma schema](prisma/schema.prisma) separates a campaign’s working state from its evidence.
+
+- **User** shares its UUID with the Supabase Auth identity and holds the application role.
+- **Submission** holds the owner, reviewer, launch time, status and current version pointer.
+- **SubmissionVersion** preserves copy, asset reference, destination, ruleset and flags. Version numbers are unique within a submission.
+- **Comment** belongs to a specific version and can reference a text selection or a parent comment.
+- **AuditLog** records the actor, version, timestamp and action. Decision metadata includes checklist results, flag acknowledgement and the reason.
+
+The runtime database role can append history but cannot update or delete versions, comments or audit entries. Database administrators retain privileged access. The timeline identifies the shared demo account. It cannot distinguish individual visitors.
+
+**Asset handling.** A linked asset records a URL whose contents can change. PNG, JPEG and PDF uploads up to 5 MiB use private object paths and five-minute signed links. Files over 4 MiB upload directly to Storage to stay within Vercel request limits. The server verifies the owner’s path, file signature and size. A failed database write can leave an unreferenced object.
+
+## Run locally
+
+Use Node.js 24 and pnpm 11.25.0. The [live demo](https://promptarmor-take-home.vercel.app/login) is the fastest way to explore the UI. The local database path below exercises the persistence and review logic without Supabase credentials.
+
+```sh
+git clone https://github.com/henry-burke/promptarmor-take-home.git
+cd promptarmor-take-home
+pnpm install --frozen-lockfile
+pnpm exec prisma generate
+pnpm db:local
+```
+
+Leave that terminal running. On first use the helper creates an ignored `.env` and a persistent Postgres cluster under `.local/data` on port 55432. In a second terminal in the repository, run the following checks.
+
+```sh
+pnpm db:setup
+pnpm db:check
+pnpm test:workflow
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+The [seed](prisma/seed.ts) creates nine campaigns and ten versions on an empty database. Reruns skip existing fixtures. The workflow suite creates and removes a disposable local database, races two claims and two revisions, checks permissions and forces audit failures to verify rollback. Local profiles alone cannot sign in.
+
+<details>
+<summary><strong>Run the authenticated UI with your own Supabase project</strong></summary>
+
+Use an isolated project with synthetic data. Refer to [.env.example](.env.example) for variable names. Keep the local `.env` separate from the hosted files below.
+
+1. Create two confirmed email/password users in Supabase Auth. Record their UUIDs. Disable public registration for the demo.
+2. Create a dedicated Postgres login named `clearpath_app` with a unique password and no elevated privileges. The migrations grant the runtime permissions. Save your verified Supabase CA certificate at `.local/supabase.crt`.
+3. Configure the following ignored files. Percent-encode special characters in connection string passwords.
+
+| File | Settings |
+| --- | --- |
+| `.env.supabase` | `DIRECT_URL` for the migration owner and `DATABASE_URL` for the restricted login. Use the session pooler on port 5432 for setup. |
+| `.env.local` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, restricted `DATABASE_URL` and `DEMO_ENABLED=true`. Set `DEMO_SUBMITTER_ID`, `DEMO_SUBMITTER_EMAIL`, `DEMO_SUBMITTER_PASSWORD` and the corresponding three `DEMO_REVIEWER_*` values from Auth. |
+
+Run the migration and seed explicitly. The Auth UUIDs become the application profile IDs. Next.js loads `.env.local` ahead of `.env`.
+
+```sh
+export NODE_EXTRA_CA_CERTS="$PWD/.local/supabase.crt"
+node --env-file=.env.supabase node_modules/prisma/build/index.js migrate deploy
+node --env-file=.env.local --env-file=.env.supabase --import tsx prisma/seed.ts
+node --env-file=.env.local scripts/check-db.mjs
+pnpm dev
+```
+
+Open [localhost:3000/login](http://localhost:3000/login). For an existing fixture-only database, [the one-time linking script](scripts/link-demo.mjs) is specific to the original demo profiles and writes directly to the Auth schema. Skip it on fresh or already linked projects.
+
+</details>
+
+<details>
+<summary><strong>Deploy and verify on Vercel</strong></summary>
+
+Choose the Next.js preset and Node 24. Set the two public Supabase values, restricted `DATABASE_URL` using the transaction pooler on port 6543, `SUPABASE_DB_CA` with the PEM contents, `DEMO_ENABLED=true` and both demo email/password pairs. Keep `DIRECT_URL` and provisioning IDs off Vercel. Run migrations and seeding separately. The build generates Prisma Client and compiles Next.js.
+
+Run these checks sequentially on an isolated demo. The auth test expects **Summer travel card** to remain unclaimed. The intake test adds two synthetic campaigns and a small PNG.
 
 ```sh
 export TEST_ORIGIN=https://promptarmor-take-home.vercel.app
 node scripts/check-auth.mjs
 node scripts/check-intake.mjs
 ```
+
+For local smoke tests, omit `TEST_ORIGIN` and start the configured production build with `pnpm start -H 127.0.0.1 -p 3124`.
+
+</details>
+
+## Roadmap
+
+1. **Make decisions attributable to individuals.** Replace shared demo identities with named accounts and organization-scoped permissions. Add an independently retained audit export.
+2. **Reduce repeat review work.** Show a side-by-side revision diff, identify changed disclosures and preserve a snapshot of externally linked creatives.
+3. **Catch stalled campaigns.** Notify owners when changes are requested and escalate unclaimed campaigns approaching launch. Measure time to first review separately from revision waits.
+4. **Extend coverage to creative files.** Extract text from images and PDFs, show its source alongside each finding and evaluate false positives against reviewer-labelled examples before enabling new rules.
+
+[Original 24-hour project plan](PROJECT_PLAN.md)
