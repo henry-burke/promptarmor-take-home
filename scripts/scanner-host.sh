@@ -33,6 +33,8 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
+IPAddressDeny=any
+IPAddressAllow=localhost
 MemoryMax=384M
 [Install]
 WantedBy=multi-user.target
@@ -80,6 +82,8 @@ nginx -t
 systemctl enable nginx
 systemctl restart nginx
 iptables -C INPUT -p tcp --dport 443 -j ACCEPT || iptables -I INPUT -p tcp --dport 443 -j ACCEPT
+# Keep instance metadata (including cloud-init data) away from service users.
+iptables -C OUTPUT -d 169.254.169.254 -p tcp --dport 80 -m owner ! --uid-owner 0 -j REJECT || iptables -I OUTPUT -d 169.254.169.254 -p tcp --dport 80 -m owner ! --uid-owner 0 -j REJECT
 netfilter-persistent save
 touch /etc/clearpath/ready
 INSTALL

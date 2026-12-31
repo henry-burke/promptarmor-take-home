@@ -18,7 +18,10 @@ jobs:
       - run: |
           python3 -m venv "$RUNNER_TEMP/oci"
           "$RUNNER_TEMP/oci/bin/pip" install --no-cache-dir oci==2.195.1
-      - run: '"$RUNNER_TEMP/oci/bin/python" scripts/oracle-capacity.py'
+      - name: Simulate launch and quota safeguards without credentials
+        run: '"$RUNNER_TEMP/oci/bin/python" scripts/test-oracle.py'
+      - name: Check capacity, provision once and verify scanning
+        run: '"$RUNNER_TEMP/oci/bin/python" scripts/oracle-capacity.py'
         id: scanner
         env:
           LAUNCH: ${{ vars.SCANNER_LAUNCH }}

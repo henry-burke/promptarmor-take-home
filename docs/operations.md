@@ -52,3 +52,36 @@ TEST_ORIGIN=http://127.0.0.1:3124 pnpm test:load
 ```
 
 The accessibility suite runs axe at 375 and 1280 pixels on login, queue, inbox, detail, active review, comparison, expanded preview and intake. It also checks keyboard quotation, draft recovery and session separation. Manually validate screen-reader announcements, keyboard order, zoom and touch operation on supported devices. The load script issues 100 local requests with ten concurrent workers sharing a reviewer session. It does not measure capacity on hosted infrastructure.
+
+### Automatic scanner deployment
+
+The Oracle Always Free capacity workflow runs every three hours on public main.
+Set the Actions variable `SCANNER_LAUNCH` to `enabled` for provisioning.
+Remove it to prevent new launches, or set `SCANNER_DEPLOYED=true` to suspend the workflow.
+Keep the repository public for standard free runners. Check the Actions schedule
+after long periods without commits. Oracle may reclaim idle hosts.
+
+Use an isolated Ashburn compartment with 1 regional A1 core, 6 GB regional
+A1 memory, 50 GB of block storage per domain, and a dedicated HTTPS-only subnet.
+The job checks total regional usage before launching and refuses replacement if
+it finds an orphan disk, network attachment, or existing registration. Keep other
+tenancy usage within the remaining free allowance, including monthly hours and
+network transfer. Don't run concurrent deployments in this tenancy.
+
+Keep OCI credentials in Actions secrets, including the compartment and subnet
+IDs. The identity can launch in the scanner compartment and read regional
+limits. Protect changes to main and workflow files. Store the same random
+64-character hex SCANNER_ACTIVATION secret in Actions and production Vercel.
+Never print launch metadata or cloud-init files. They contain the derived
+scanner credential. No SSH port is open. Use Oracle's console for recovery.
+
+The VM creates its own TLS key. The workflow checks the public certificate
+against an authentication tag before requesting activation. The application
+checks the tag and tests clean and EICAR payloads before inserting the one
+signed endpoint. The workflow then verifies both demo roles. Subsequent runs
+recheck the existing host. Investigate failures in Actions and the VM's
+install-scanner, clearpath, clamav-daemon and clamav-freshclam service logs.
+A registered outage blocks uploads. Schedule controlled certificate rotation
+before the two-year expiry. A different certificate or IP requires owner
+intervention. Set the explicit SCANNER_URL, SCANNER_CA and SCANNER_TOKEN
+together on Vercel and redeploy to override automatic discovery for recovery.

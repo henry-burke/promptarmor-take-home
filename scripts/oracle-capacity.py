@@ -121,11 +121,17 @@ def main():
         hosts = page(compute.list_instances, c).data
         if not hosts:
             require(active is False, "Registered scanner missing")
-            stage = "checking boot volumes"
+            stage = "checking network and boot volumes"
+            require(not page(compute.list_vnic_attachments, c).data, "Existing network attachment")
             for ad in domains:
                 require(not page(block.list_boot_volumes, availability_domain=ad, compartment_id=c).data, "Existing boot volume")
             stage = "checking limits"
             check_limits(limits, config["tenancy"])
+            for resource, cap in (("core", 1), ("memory", 6)):
+                value = limits.get_resource_availability(
+                    "compute", f"standard-a1-{resource}-regional-count", c).data
+                require(value.effective_quota_value == cap and value.available == cap,
+                        "Unexpected compartment quota")
             stage = "selecting Ubuntu ARM image"
             images = page(compute.list_images, c, operating_system="Canonical Ubuntu",
                           operating_system_version="24.04", shape=shape,
