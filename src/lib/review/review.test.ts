@@ -5,12 +5,12 @@ import { fileType, intake } from "./intake";
 test.each([
   ["PERSONAL_LOAN", "12% Apr. Subject to   CREDIT\napproval.", []],
   ["PERSONAL_LOAN", "april", ["missing-apr", "missing-credit-approval"]],
-  ["CREDIT_CARD", "APR", ["missing-credit-approval"]],
+  ["CREDIT_CARD", "APR", ["missing-apr", "missing-credit-approval"]],
   ["MORTGAGE", "NMLS ID #123", []],
   ["MORTGAGE", "APR. NMLS ID", ["missing-nmls"]],
   [
     "CREDIT_CARD",
-    "Guaranteed   APPROVAL. Risk-free. Instant\tcash. APR. Subject to credit approval.",
+    "Guaranteed   APPROVAL. Risk-free. Instant\tcash. 15% APR. Subject to credit approval.",
     ["risky-guaranteed-approval", "risky-risk-free", "risky-instant-cash"],
   ],
 ] as const)("scan %s %s", (product, copy, ids) =>

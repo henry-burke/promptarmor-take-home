@@ -22,7 +22,7 @@ for (const [client, role] of [
 const body = new FormData();
 const title = "Weekend Rewards · " + crypto.randomUUID().slice(0, 6);
 const copy =
-  "Guaranteed approval for a rewards card. 19% APR. Subject to credit approval.";
+  "No guaranteed approval. Approval guaranteed for a rewards card. APR pending. Subject to credit approval.";
 for (const [k, v] of Object.entries({
   title,
   requestId: crypto.randomUUID(),
@@ -44,8 +44,13 @@ const id = JSON.parse(created.html).id;
 assert.equal(JSON.parse((await owner(api, body)).html).id, id);
 for (const client of [owner, reviewer]) {
   const page = await client("/submissions/" + id);
+  assert.match(page.html, /<mark[^>]*>Approval guaranteed<\/mark>/);
+  assert.doesNotMatch(page.html, /<mark[^>]*>guaranteed approval<\/mark>/i);
   for (const text of [
-    copy,
+    "clearpath-v2",
+    "risky-guaranteed-approval",
+    "Missing APR disclosure",
+    "The wording implies approval",
     "Potentially misleading claim",
     "Invite readers to apply",
   ])

@@ -54,6 +54,10 @@ Both roles can compare any two saved versions. The [comparison](src/lib/review/c
 | Which sentence needs work? | A comment stores the selected text and its offsets on that version. Replies stay with the original discussion. |
 | Did the reviewer see the revision? | Each version shows its own decision. A revision preserves ownership and launch details, reruns the checks and requires a new decision. Old versions and closed campaigns are read-only. |
 
+**Try the pre-check.** Submit a credit card email with “No guaranteed approval. Approval guaranteed. APR pending. Subject to credit approval.” Expect two findings. Only the affirmative guarantee is highlighted, and the APR needs a percentage. Replace the guarantee with “Apply today” and the placeholder with “19.9% APR” to clear both on resubmission.
+
+New submissions and revisions use `clearpath-v2`. The review page shows the saved rule ID, explanation and suggested change. Repeated matches count once per rule. Older versions keep their original findings and excerpts. Direct negations are handled heuristically, so check the surrounding language.
+
 The rules illustrate fictional company policy. They only inspect pasted text. They cannot confirm an APR is accurate, interpret a screenshot or establish legal compliance. A reviewer must check the creative and destination, complete every checklist item and acknowledge outstanding flags before approval.
 
 ### Reading the dashboard

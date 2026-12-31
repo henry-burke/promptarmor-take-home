@@ -1,4 +1,5 @@
 "use client";
+import type { Flag } from "@/lib/review/rules";
 import { useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { MessageSquare } from "lucide-react";
@@ -24,10 +25,12 @@ function Post({ text }: { text: string }) {
 }
 export function Discussion({
   copy,
+  flags,
   notes,
   action,
 }: {
   copy: string;
+  flags: Flag[];
   notes: Note[];
   action?: Action;
 }) {
@@ -54,10 +57,21 @@ export function Discussion({
       end = start + range.toString().length;
     setSelection({ start, end, quote: copy.slice(start, end) });
   }
+  const highlights = flags.flatMap((f) => {
+    if (!f.excerpt) return [];
+    const start = copy.indexOf(f.excerpt);
+    const ranges =
+      f.ranges ?? (start < 0 ? [] : [{ start, end: start + f.excerpt.length }]);
+    return ranges.map((range) => ({
+      ...range,
+      title: f.id + " · " + (f.why ?? f.message),
+    }));
+  });
   const boundaries = [
     ...new Set([
       0,
       copy.length,
+      ...highlights.flatMap((h) => [h.start, h.end]),
       ...notes.flatMap((n) =>
         n.startOffset !== null && n.endOffset !== null
           ? [n.startOffset, n.endOffset]
@@ -100,7 +114,20 @@ export function Discussion({
               n.startOffset <= start &&
               n.endOffset >= end,
           );
-          return anchor ? (
+          const hit = highlights.find((h) => h.start <= start && h.end >= end);
+          return hit ? (
+            <mark
+              key={start}
+              className={
+                anchor
+                  ? "bg-amber-200 underline decoration-rose-700 decoration-2 underline-offset-4"
+                  : "bg-rose-100 text-rose-950 underline decoration-rose-700 underline-offset-4"
+              }
+              title={[hit.title, anchor?.body].filter(Boolean).join(" · ")}
+            >
+              {text}
+            </mark>
+          ) : anchor ? (
             <mark key={start} className="bg-amber-200" title={anchor.body}>
               {text}
             </mark>

@@ -263,6 +263,7 @@ export default async function Detail({
             <Discussion
               key={version.id + item.status}
               copy={version.copyText}
+              flags={flags}
               notes={notes}
               action={writable ? action : undefined}
             />
@@ -311,6 +312,9 @@ export default async function Detail({
               Copy pre-check · {flags.length}{" "}
               {flags.length === 1 ? "flag" : "flags"}
             </h2>
+            <p className="text-xs text-slate-500">
+              Ruleset · {version.rulesetId}
+            </p>
             {!flags.length && (
               <p className="text-sm">
                 No automated warnings. Human review is still required.
@@ -325,6 +329,8 @@ export default async function Detail({
                   {f.severity === "high" ? "High priority · " : ""}
                   {f.message}
                 </strong>
+                <p className="my-1 font-mono text-xs">Rule · {f.id}</p>
+                {f.why && <p>{f.why}</p>}
                 {f.excerpt && <blockquote>“{f.excerpt}”</blockquote>}
                 <p className="mt-1">{f.next}</p>
               </div>
